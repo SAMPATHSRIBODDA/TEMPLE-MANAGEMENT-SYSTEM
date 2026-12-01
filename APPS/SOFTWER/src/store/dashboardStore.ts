@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import api from '../services/api';
-import { socket, connectSocket, disconnectSocket } from '../services/socket';
+import { socket, connectSocket } from '../services/socket';
+import { GLOBAL_REFRESH_EVENT } from '../hooks/useRealtimeSync';
 
 interface DashboardStats {
-  // Core
   todaysRevenue: number;
   todaysVisitors: number;
   laddusSold: number;
@@ -11,30 +11,25 @@ interface DashboardStats {
   pendingPoojas: number;
   monthlyRevenue: number;
 
-  // Ticket breakdown
   entryTicketCount: number;
   darshanTicketCount: number;
   entryRevenue: number;
   darshanRevenue: number;
 
-  // Donations
   donationRevenue: number;
   donationCount: number;
 
-  // Accountant
   cashCollection: number;
   onlineCollection: number;
   totalCollection: number;
 
-  // Charts
   hourlyData: { time: string; amount: number }[];
   weeklyRevenue: { _id: string; amount: number }[];
   moduleRevenueData: { name: string; value: number; color: string }[];
   collectionData: { name: string; value: number; color: string }[];
 
-  // Recent
   recentReceipts: any[];
-  dynamicSectionsData?: Record<string, { count: number, revenue: number }>;
+  dynamicSectionsData?: Record<string, { count: number; revenue: number }>;
 }
 
 interface DashboardState {
@@ -42,6 +37,7 @@ interface DashboardState {
   isLoading: boolean;
   error: string | null;
   lastUpdated: Date | null;
+  socketConnected: boolean;
   fetchStats: () => Promise<void>;
   initializeRealtime: () => void;
   cleanupRealtime: () => void;
@@ -70,40 +66,65 @@ const defaultStats: DashboardStats = {
   recentReceipts: [],
 };
 
-export const useDashboardStore = create<DashboardState>((set, get) => ({
-  stats: defaultStats,
-  isLoading: false,
-  error: null,
-  lastUpdated: null,
+let activeRealtimeListeners = 0;
 
-  fetchStats: async () => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.get('/dashboard/stats');
-      if (response.data.success) {
-        set({ 
-          stats: { ...defaultStats, ...response.data.data }, 
-          isLoading: false,
-          lastUpdated: new Date()
-        });
-      } else {
-        set({ error: 'Failed to fetch stats', isLoading: false });
-      }
-    } catch (err: any) {
-      set({ error: err.message, isLoading: false });
-    }
-  },
-
-  initializeRealtime: () => {
-    connectSocket();
-    socket.on('DASHBOARD_UPDATE', () => {
-      get().fetchStats();
-    });
+export const useDashboardStore = create<DashboardState>((set, get) => {
+  const handleUpdate = () => {
     get().fetchStats();
-  },
+  };
+  const handleConnect = () => set({ socketConnected: true });
+  const handleDisconnect = () => set({ socketConnected: false });
 
-  cleanupRealtime: () => {
-    socket.off('DASHBOARD_UPDATE');
-    disconnectSocket();
-  }
-}));
+  return {
+    stats: defaultStats,
+    isLoading: false,
+    error: null,
+    lastUpdated: null,
+    socketConnected: socket.connected,
+
+    fetchStats: async () => {
+      set({ isLoading: true, error: null });
+      try {
+        const response = await api.get('/dashboard/stats');
+        if (response.data.success) {
+          set({
+            stats: { ...defaultStats, ...response.data.data },
+            isLoading: false,
+            lastUpdated: new Date(),
+          });
+        } else {
+          set({ error: 'Failed to fetch stats', isLoading: false });
+        }
+      } catch (err: any) {
+        set({ error: err.message, isLoading: false });
+      }
+    },
+
+    initializeRealtime: () => {
+      activeRealtimeListeners += 1;
+      connectSocket();
+      set({ socketConnected: socket.connected });
+
+      if (activeRealtimeListeners === 1) {
+        socket.on('connect', handleConnect);
+        socket.on('disconnect', handleDisconnect);
+        socket.on('DASHBOARD_UPDATE', handleUpdate);
+        socket.on('DATA_UPDATED', handleUpdate);
+        window.addEventListener(GLOBAL_REFRESH_EVENT, handleUpdate);
+      }
+
+      get().fetchStats();
+    },
+
+    cleanupRealtime: () => {
+      activeRealtimeListeners = Math.max(0, activeRealtimeListeners - 1);
+      if (activeRealtimeListeners === 0) {
+        socket.off('connect', handleConnect);
+        socket.off('disconnect', handleDisconnect);
+        socket.off('DASHBOARD_UPDATE', handleUpdate);
+        socket.off('DATA_UPDATED', handleUpdate);
+        window.removeEventListener(GLOBAL_REFRESH_EVENT, handleUpdate);
+      }
+    },
+  };
+});

@@ -1,21 +1,39 @@
 const rateLimit = require('express-rate-limit');
 
-// General rate limiter for all API routes (optional, but good for overall protection)
+const isLocal = (req) => {
+  const ip = req.ip || req.connection?.remoteAddress || req.socket?.remoteAddress || '';
+  const host = req.headers?.host || '';
+  return (
+    process.env.NODE_ENV !== 'production' ||
+    host.includes('localhost') ||
+    host.includes('127.0.0.1') ||
+    ip === '127.0.0.1' ||
+    ip === '::1' ||
+    ip === '::ffff:127.0.0.1' ||
+    ip.startsWith('10.') ||
+    ip.startsWith('192.168.') ||
+    ip.startsWith('172.')
+  );
+};
+
+// General rate limiter for all API routes
 const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500, // Limit each IP to 500 requests per `window` (here, per 15 minutes)
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  windowMs: 15 * 60 * 1000,
+  max: 5000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: isLocal,
   message: { success: false, message: 'Too many requests from this IP, please try again after 15 minutes' }
 });
 
 // Stricter rate limiter for authentication routes (login, forgot password)
 const authLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour window
-  max: 10, // Start blocking after 10 requests
+  windowMs: 15 * 60 * 1000,
+  max: 500,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, message: 'Too many login attempts from this IP, please try again after an hour' }
+  skip: isLocal,
+  message: { success: false, message: 'Too many login attempts from this IP, please try again after 15 minutes' }
 });
 
 module.exports = {

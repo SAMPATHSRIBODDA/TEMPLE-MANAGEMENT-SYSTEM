@@ -10,7 +10,6 @@ import AuthLayout from './layouts/AuthLayout';
 import Login from './screens/auth/Login';
 import ForgotPassword from './screens/auth/ForgotPassword';
 import OTPVerification from './screens/auth/OTPVerification';
-import LockScreen from './screens/auth/LockScreen';
 
 import MainLayout from './layouts/MainLayout';
 import Dashboard from './screens/dashboard/Dashboard';
@@ -33,31 +32,31 @@ import TicketPricingDashboard from './screens/settings/TicketPricingDashboard';
 import SyncStatus from './screens/sync/SyncStatus';
 import MastersDashboard from './screens/masters/MastersDashboard';
 import StaffDashboard from './screens/staff/StaffDashboard';
+import StaffAttendance from './screens/staff/StaffAttendance';
 import InventoryDashboard from './screens/inventory/InventoryDashboard';
 import TransactionsDashboard from './screens/transactions/TransactionsDashboard';
 import ExpenseManagement from './screens/accountant/ExpenseManagement';
 import AccountantSettings from './screens/accountant/AccountantSettings';
 import ShiftManagement from './screens/counter/ShiftManagement';
 import AdvancedSettingsDashboard from './screens/admin/AdvancedSettingsDashboard';
+import FunctionBookingsDashboard from './screens/functions/FunctionBookingsDashboard';
+import OfflineCashDesk from './screens/counter/OfflineCashDesk';
+import { RefundsManagement } from './screens/accountant/RefundsManagement';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ToastProvider } from './components/common/ToastContext';
 
 // Protected Route Wrapper
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
-  const { isAuthenticated, isLocked } = useAuthStore();
+  const { isAuthenticated } = useAuthStore();
   
-  // Initialize session timeout logic for protected routes
+  // Initialize session timeout logic for protected routes (24h for Admin/Accountant, 2h for Counter)
   useSessionTimeout();
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
   
-  return (
-    <>
-      {children}
-      {isLocked && <LockScreen />}
-    </>
-  );
+  return children;
 };
 
 const RequirePermission = ({ children, perm }: { children: JSX.Element, perm: string }) => {
@@ -92,8 +91,9 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <BrowserRouter>
-        <Routes>
+      <ToastProvider>
+        <BrowserRouter>
+          <Routes>
           {/* Auth Routes */}
         <Route element={<AuthLayout />}>
           <Route path="/" element={<Navigate to="/login" replace />} />
@@ -111,23 +111,24 @@ function App() {
           }
         >
           <Route path="/dashboard" element={<RequirePermission perm="Dashboard"><Dashboard /></RequirePermission>} />
-          {/* Counter Routes */}
+          {/* Counter Unified High-Speed POS Routes */}
           <Route path="/entry" element={<RequirePermission perm="Tickets"><EntryTicket /></RequirePermission>} />
           <Route path="/entry/history" element={<RequirePermission perm="Tickets"><ReceiptHistory /></RequirePermission>} />
-          <Route path="/darshan" element={<RequirePermission perm="Poojas"><DarshanBooking /></RequirePermission>} />
-          <Route path="/darshan/history" element={<RequirePermission perm="Poojas"><DarshanHistory /></RequirePermission>} />
-          <Route path="/laddu" element={<RequirePermission perm="Laddus"><LadduSales /></RequirePermission>} />
-          <Route path="/laddu/history" element={<RequirePermission perm="Laddus"><LadduHistory /></RequirePermission>} />
+          <Route path="/darshan" element={<RequirePermission perm="Tickets"><EntryTicket /></RequirePermission>} />
+          <Route path="/darshan/history" element={<RequirePermission perm="Tickets"><ReceiptHistory /></RequirePermission>} />
+          <Route path="/laddu" element={<RequirePermission perm="Tickets"><EntryTicket /></RequirePermission>} />
+          <Route path="/laddu/history" element={<RequirePermission perm="Tickets"><ReceiptHistory /></RequirePermission>} />
+          <Route path="/pos/:sectionName" element={<RequirePermission perm="Tickets"><EntryTicket /></RequirePermission>} />
           <Route path="/pooja" element={<RequirePermission perm="Poojas"><PoojaPOS /></RequirePermission>} />
           <Route path="/donations" element={<RequirePermission perm="Donations"><DonationPOS /></RequirePermission>} />
           <Route path="/shift" element={<RequirePermission perm="Tickets"><ShiftManagement /></RequirePermission>} />
-          <Route path="/pos/:sectionName" element={<RequirePermission perm="Tickets"><GenericSectionPOS /></RequirePermission>} />
           <Route path="/scanner" element={<RequirePermission perm="Tickets"><QRScanner /></RequirePermission>} />
           <Route path="/online-bookings" element={<RequirePermission perm="Tickets"><OnlineBookings /></RequirePermission>} />
           
           <Route path="/reports" element={<RequirePermission perm="Reports"><ReportsDashboard /></RequirePermission>} />
           <Route path="/reports/closing" element={<RequirePermission perm="Reports"><DailyClosing /></RequirePermission>} />
           <Route path="/transactions" element={<RequirePermission perm="Reports"><TransactionsDashboard /></RequirePermission>} />
+          <Route path="/refunds" element={<RequirePermission perm="Reports"><RefundsManagement /></RequirePermission>} />
           <Route path="/expenses" element={<RequirePermission perm="Reports"><ExpenseManagement /></RequirePermission>} />
           
           <Route path="/inventory" element={<RequirePermission perm="Inventory"><InventoryDashboard /></RequirePermission>} />
@@ -138,12 +139,16 @@ function App() {
           <Route path="/pricing" element={<RequirePermission perm="Settings"><TicketPricingDashboard /></RequirePermission>} />
           <Route path="/accountant-settings" element={<RequirePermission perm="Settings"><AccountantSettings /></RequirePermission>} />
           <Route path="/staff" element={<RequirePermission perm="Settings"><StaffDashboard /></RequirePermission>} />
+          <Route path="/attendance" element={<RequirePermission perm="Dashboard"><StaffAttendance /></RequirePermission>} />
+          <Route path="/function-bookings" element={<RequirePermission perm="Dashboard"><FunctionBookingsDashboard /></RequirePermission>} />
+          <Route path="/offline-cash" element={<RequirePermission perm="Tickets"><OfflineCashDesk /></RequirePermission>} />
           <Route path="/admin-settings" element={<RequirePermission perm="Settings"><AdvancedSettingsDashboard /></RequirePermission>} />
           
           <Route path="/sync" element={<SyncStatus />} /> {/* Sync status is available globally to anyone logged in */}
         </Route>
       </Routes>
     </BrowserRouter>
+    </ToastProvider>
     </ErrorBoundary>
   );
 }

@@ -11,12 +11,12 @@ const paymentSchema = new mongoose.Schema({
   razorpaySignature: { type: String },
   
   amount: { type: Number, required: true },
-  method: { type: String, enum: ['Cash', 'UPI', 'Card', 'Bank Transfer'], default: 'Cash' },
+  method: { type: String, enum: ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Online', 'Razorpay', 'Cheque'], default: 'Cash' },
   currency: { type: String, default: 'INR' },
   status: { type: String, enum: ['created', 'authorized', 'captured', 'failed', 'refunded'], default: 'created' },
   
   // Reference to what was purchased
-  referenceModel: { type: String, enum: ['Ticket', 'LadduOrder', 'Pooja', 'MonthlyPooja', 'Donation'] },
+  referenceModel: { type: String, enum: ['Ticket', 'LadduOrder', 'Pooja', 'MonthlyPooja', 'Donation', 'FunctionBooking'] },
   referenceId: { type: mongoose.Schema.Types.ObjectId },
   
   // Refund tracking
@@ -24,5 +24,8 @@ const paymentSchema = new mongoose.Schema({
   refundAmount: { type: Number },
   refundStatus: { type: String }
 }, { timestamps: true });
+
+paymentSchema.index({ templeId: 1, status: 1, createdAt: -1 });
+paymentSchema.index({ method: 1, status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Payment', paymentSchema);

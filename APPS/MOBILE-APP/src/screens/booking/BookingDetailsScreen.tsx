@@ -5,6 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme, Button, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from '../../components/Text';
+import { StandardHeader } from '../../components/StandardHeader';
 import { ms, vs } from '../../utils/responsive';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 
@@ -14,53 +15,93 @@ export const BookingDetailsScreen: React.FC<Props> = ({ navigation, route }) => 
   const theme = useTheme();
   const styles = makeStyles(theme);
   const { booking } = route.params;
+  const isCashPending =
+    booking.status === 'pending_cash' ||
+    booking.paymentStatus === 'pending_cash' ||
+    booking.paymentStatus === 'Cash Pending' ||
+    booking.isPendingCash;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color={theme.colors.primary} />
-        </TouchableOpacity>
-        <Text variant="h2" color={theme.colors.primary}>Booking Details</Text>
-      </View>
+    <View style={[styles.container, { backgroundColor: '#FAF7EF' }]}>
+      <StandardHeader
+        title="Booking Details"
+        subtitle={isCashPending ? 'Counter Payment Voucher' : 'Digital Pass & Gate Verification'}
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
-        
-        <View style={styles.qrCard}>
-          <Text variant="h3" align="center" style={{ marginBottom: vs(16) }}>{booking.type}</Text>
-          <View style={styles.qrWrapper}>
-            <Image 
-              source={{ uri: `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${booking.id}` }} 
-              style={styles.qrCode}
-            />
+        {isCashPending ? (
+          <View style={[styles.qrCard, { borderColor: '#E5C07B', borderWidth: 1.5 }]}>
+            <MaterialCommunityIcons name="cash-clock" size={ms(44)} color="#B25E00" style={{ alignSelf: 'center', marginBottom: vs(8) }} />
+            <Text variant="h3" align="center" style={{ color: '#B25E00', fontWeight: 'bold' }}>
+              Cash Payment Pending at Counter
+            </Text>
+            <Text variant="caption" color="#49332C" align="center" style={{ marginTop: vs(4) }}>
+              Please visit the temple counter to pay and activate your entry pass.
+            </Text>
+
+            <View style={{ backgroundColor: '#FFF7E6', borderWidth: 1, borderColor: '#E5C07B', borderRadius: ms(8), padding: ms(12), marginVertical: vs(12), alignItems: 'center' }}>
+              <Text variant="caption" style={{ color: '#49332C', fontWeight: '600' }}>
+                BOOKING REFERENCE CODE
+              </Text>
+              <Text variant="h2" align="center" style={{ color: '#652D27', fontWeight: 'bold', letterSpacing: 1.5, marginTop: vs(2) }}>
+                {booking.id}
+              </Text>
+            </View>
+
+            <Text variant="caption" color="#888888" align="center" style={{ fontStyle: 'italic' }}>
+              * Digital QR entry pass unlocks automatically once counter staff confirms payment receipt.
+            </Text>
           </View>
-          <Text variant="h2" align="center" style={{ marginTop: vs(16) }}>{booking.id}</Text>
-          <Text variant="body2" color={theme.colors.onSurfaceVariant} align="center">Scan at the entrance</Text>
-        </View>
+        ) : (
+          <View style={styles.qrCard}>
+            <Text variant="h3" align="center" style={{ marginBottom: vs(16), color: '#652D27', fontWeight: 'bold' }}>{booking.type}</Text>
+            <View style={styles.qrWrapper}>
+              <Image 
+                source={{ uri: booking.qrImageData || `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(booking.qrCode || booking.id)}` }} 
+                style={styles.qrCode}
+              />
+            </View>
+            <Text variant="h2" align="center" style={{ marginTop: vs(16), color: '#652D27', fontWeight: 'bold' }}>{booking.id}</Text>
+            <Text variant="caption" color="#49332C" align="center" style={{ marginTop: vs(4) }}>Scan at the sanctum entrance</Text>
+          </View>
+        )}
 
         <View style={styles.detailsCard}>
-          <Text variant="h3" style={{ marginBottom: vs(16) }}>Details</Text>
+          <Text variant="h3" style={{ marginBottom: vs(16), color: '#652D27', fontWeight: 'bold' }}>Booking Information</Text>
           
           <View style={styles.row}>
-            <Text variant="body2" color={theme.colors.onSurfaceVariant}>Status</Text>
-            <Text variant="body1" style={{ fontWeight: 'bold' }} color={booking.status === 'Upcoming' ? theme.colors.primary : '#333'}>{booking.status}</Text>
+            <Text variant="body2" color="#49332C">Payment Status</Text>
+            <Text variant="body1" style={{ fontWeight: 'bold' }} color={isCashPending ? '#B25E00' : '#2E7D32'}>
+              {isCashPending ? '● Cash Pending' : '● Paid'}
+            </Text>
           </View>
           <Divider style={styles.divider} />
+
           <View style={styles.row}>
-            <Text variant="body2" color={theme.colors.onSurfaceVariant}>Date</Text>
+            <Text variant="body2" color="#49332C">Payment Mode</Text>
+            <Text variant="body1" style={{ fontWeight: 'bold' }} color="#49332C">
+              {booking.paymentMode || (isCashPending ? 'Cash at Counter' : 'Online')}
+            </Text>
+          </View>
+          <Divider style={styles.divider} />
+
+          <View style={styles.row}>
+            <Text variant="body2" color="#49332C">Date</Text>
             <Text variant="body1" style={{ fontWeight: 'bold' }}>{booking.date}</Text>
           </View>
           <Divider style={styles.divider} />
+
           <View style={styles.row}>
-            <Text variant="body2" color={theme.colors.onSurfaceVariant}>Time</Text>
+            <Text variant="body2" color="#49332C">Time / Slot</Text>
             <Text variant="body1" style={{ fontWeight: 'bold' }}>{booking.time}</Text>
           </View>
           {booking.persons > 0 && (
             <>
               <Divider style={styles.divider} />
               <View style={styles.row}>
-                <Text variant="body2" color={theme.colors.onSurfaceVariant}>Persons</Text>
-                <Text variant="body1" style={{ fontWeight: 'bold' }}>{booking.persons}</Text>
+                <Text variant="body2" color="#49332C">Devotees</Text>
+                <Text variant="body1" style={{ fontWeight: 'bold' }}>{booking.persons} Persons</Text>
               </View>
             </>
           )}
@@ -89,7 +130,7 @@ export const BookingDetailsScreen: React.FC<Props> = ({ navigation, route }) => 
         </View>
       )}
 
-    </SafeAreaView>
+    </View>
   );
 };
 

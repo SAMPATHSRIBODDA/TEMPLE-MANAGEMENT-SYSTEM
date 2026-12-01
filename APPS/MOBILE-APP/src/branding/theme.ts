@@ -1,28 +1,27 @@
-import { MD3LightTheme, MD3DarkTheme, configureFonts } from 'react-native-paper';
+import { MD3LightTheme, configureFonts } from 'react-native-paper';
 import { TempleBranding } from './brandingService';
 
 const fontConfig = {
-  fontFamily: 'System', // Fallback to system font if no custom font is loaded
+  fontFamily: 'System',
 };
 
-export const generateTheme = (branding: TempleBranding | null, isDark: boolean = false) => {
-  const baseTheme = isDark ? MD3DarkTheme : MD3LightTheme;
-  
+// Single Unified TIRTHA Website Color Palette across entire application
+export const generateTheme = (_branding: TempleBranding | null, _isDark: boolean = false) => {
   return {
-    ...baseTheme,
+    ...MD3LightTheme,
     fonts: configureFonts({ config: fontConfig }),
     colors: {
-      ...baseTheme.colors,
-      primary: branding?.primaryColor || (isDark ? '#BB86FC' : '#431282'),
-      secondary: branding?.secondaryColor || (isDark ? '#FFD54F' : '#FFB800'),
-      background: isDark ? '#121212' : '#F8F9FA',
-      surface: isDark ? '#1E1E1E' : '#FFFFFF',
-      surfaceVariant: isDark ? '#2C2C2C' : '#F0F0F0',
-      onSurface: isDark ? '#FFFFFF' : '#1C1C1E',
-      onSurfaceVariant: isDark ? '#AAAAAA' : '#666666',
-      outline: isDark ? '#444444' : '#E5E5EA',
-      success: isDark ? '#81C784' : '#34C759',
-      error: isDark ? '#E57373' : '#FF3B30',
+      ...MD3LightTheme.colors,
+      primary: '#652D27', // Divine Maroon (Website Primary)
+      secondary: '#C69A45', // Antique Gold (Website Accent)
+      background: '#FAF7EF', // Sacred Ivory (Website Background)
+      surface: '#FFFFFF', // Pure White (Card Background)
+      surfaceVariant: '#EDE2CF', // Soft Sand (Section Tint)
+      onSurface: '#49332C', // Temple Brown (Main Text)
+      onSurfaceVariant: '#7A6658', // Muted Text
+      outline: '#EDE2CF', // Soft Sand Border
+      success: '#2E7D32',
+      error: '#9E2A2B',
     },
     spacing: {
       xs: 4,

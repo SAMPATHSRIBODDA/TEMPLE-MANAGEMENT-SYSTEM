@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Menu, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { TirthaLogo } from "@/components/TirthaLogo";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -30,20 +31,13 @@ export function Header() {
     <header
       className={`sticky top-0 z-50 w-full transition-all duration-300 ${
         scrolled
-          ? "border-b bg-background/80 backdrop-blur-xl shadow-sm"
-          : "bg-transparent"
+          ? "border-b border-[#EDE2CF] bg-[#FFFFFF]/95 backdrop-blur-md shadow-sm"
+          : "bg-[#FAF7EF]/95 backdrop-blur-md border-b border-[#EDE2CF]"
       }`}
     >
       <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
-        <Link href="/" className="flex items-center gap-2.5" data-testid="link-logo">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="28" height="28" rx="7" fill="hsl(247 66% 58%)"/>
-            <path d="M14 4L6 12H8.5V24H19.5V12H22L14 4Z" fill="white" fillOpacity="0.9"/>
-            <rect x="11" y="16" width="6" height="8" rx="1" fill="hsl(247 66% 58%)"/>
-          </svg>
-          <span className="text-xl font-bold tracking-tight text-foreground">
-            Temple<span className="text-primary">Sphere</span>
-          </span>
+        <Link href="/" className="flex items-center" data-testid="link-logo">
+          <TirthaLogo size="md" />
         </Link>
 
         <nav className="hidden md:flex items-center gap-1">

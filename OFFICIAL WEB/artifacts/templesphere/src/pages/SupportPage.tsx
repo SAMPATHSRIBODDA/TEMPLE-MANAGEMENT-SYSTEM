@@ -16,17 +16,17 @@ export default function SupportPage() {
     <div className="min-h-screen flex flex-col">
       <Header />
       <main className="flex-1">
-        <section className="pt-20 pb-12 bg-gradient-to-b from-muted/30 to-white">
+        <section className="pt-20 pb-12 bg-[#FAF7EF]">
           <div className="container mx-auto px-4 md:px-8 text-center">
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-              <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary mb-4">Support</span>
+              <span className="inline-block px-3.5 py-1 rounded-full text-xs font-semibold bg-[#FFFFFF] text-[#652D27] border border-[#C69A45]/45 mb-4">Support</span>
               <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">We're Here to Help</h1>
               <p className="text-muted-foreground text-xl max-w-xl mx-auto">Multiple ways to get assistance — choose whichever works best for you.</p>
             </motion.div>
           </div>
         </section>
 
-        <section className="py-16 bg-white">
+        <section className="py-16 bg-background">
           <div className="container mx-auto px-4 md:px-8">
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
               {channels.map(({ icon: Icon, title, desc, action, href }, i) => (
@@ -42,7 +42,7 @@ export default function SupportPage() {
             <div className="bg-muted/30 rounded-2xl p-8 border text-center max-w-2xl mx-auto">
               <h2 className="text-xl font-bold mb-3">Enterprise Support</h2>
               <p className="text-muted-foreground mb-5">Enterprise plan customers get a dedicated support manager, on-site training, and 24/7 emergency response. Contact us to upgrade.</p>
-              <Button asChild data-testid="button-enterprise-support"><a href="mailto:enterprise@templesphere.in">Contact Enterprise Support</a></Button>
+              <Button asChild data-testid="button-enterprise-support"><a href="mailto:enterprise@tirtha.in">Contact Enterprise Support</a></Button>
             </div>
           </div>
         </section>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useDashboardStore } from '../../store/dashboardStore';
+import FinancialBreakdownSection from '../../components/dashboard/FinancialBreakdownSection';
 import { 
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend
@@ -23,7 +24,7 @@ const fmt = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
 export default function AccountantDashboard() {
   const { user } = useAuthStore();
-  const { stats, isLoading, initializeRealtime, cleanupRealtime } = useDashboardStore();
+  const { stats, isLoading, lastUpdated, fetchStats, initializeRealtime, cleanupRealtime } = useDashboardStore();
 
   useEffect(() => {
     initializeRealtime();
@@ -44,8 +45,8 @@ export default function AccountantDashboard() {
   ];
 
   const collectionData = stats.collectionData?.length ? stats.collectionData : [
-    { name: 'Cash', value: 0, color: '#10b981' },
-    { name: 'Online/UPI', value: 0, color: '#3b82f6' },
+    { name: 'Cash', value: 0, color: '#652D27' },
+    { name: 'Online/UPI', value: 0, color: '#C69A45' },
   ];
   const moduleRevenueData = stats.moduleRevenueData || [];
   const hourlyData = stats.hourlyData || [];
@@ -53,39 +54,55 @@ export default function AccountantDashboard() {
   const totalRevenue = stats.todaysRevenue || 1;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 pb-6 space-y-4">
+      {/* Compact Treasury Header Banner */}
+      <div className="rounded-xl bg-[#652D27] text-[#FAF7EF] border border-[#C69A45]/40 p-4 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Accountant Dashboard</h2>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">
-            Live financial overview — updates instantly when counter sells.
-            {isLoading && <span className="ml-2 text-orange-500 animate-pulse">Loading...</span>}
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#C69A45]">
+            <IndianRupee className="h-3 w-3" /> Treasury & Live Math {lastUpdated ? `• Synced ${lastUpdated.toLocaleTimeString()}` : ''}
+          </span>
+          <h2 className="text-lg font-bold text-[#FAF7EF] mt-0.5">Accountant Dashboard</h2>
+          <p className="text-[#FAF7EF]/80 text-xs">
+            Auto-recalculates via Socket when counters or ledgers update.
+            {isLoading && <span className="ml-2 text-[#C69A45] animate-pulse">Syncing...</span>}
           </p>
         </div>
-        <button className="w-full sm:w-auto flex items-center justify-center px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 shadow-sm transition-colors">
-          <Download className="w-4 h-4 mr-2" /> Export Report
-        </button>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => fetchStats()}
+            className="px-3 py-1.5 bg-[#FFFFFF]/10 text-[#FAF7EF] hover:bg-[#FFFFFF]/20 border border-[#C69A45]/40 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 text-[#C69A45] ${isLoading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+          <button className="flex items-center justify-center px-3.5 py-1.5 bg-[#C69A45] text-[#49332C] hover:bg-[#FAF7EF] rounded-lg text-xs font-bold shadow-xs transition-colors">
+            <Download className="w-3.5 h-3.5 mr-1.5" /> Export
+          </button>
+        </div>
       </div>
 
-      {/* Metric Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+      {/* Compact Metric Cards Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {metrics.map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <div key={index} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 flex flex-col justify-between hover:border-gray-300 transition-colors">
-              <div className="flex justify-between items-start mb-4">
-                <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${stat.color} dark:bg-opacity-20`}>
-                  <Icon className="h-5 w-5" />
+            <div key={index} className="bg-[#FFFFFF] dark:bg-[#361E1A] rounded-xl shadow-xs border border-[#EDE2CF] border-t-2 border-t-[#C69A45] dark:border-[#C69A45]/30 p-3.5 flex flex-col justify-between hover:border-[#C69A45] transition-all">
+              <div className="flex justify-between items-start mb-2">
+                <div className="h-8 w-8 rounded-lg bg-[#FAF7EF] border border-[#EDE2CF] flex items-center justify-center">
+                  <Icon className="h-4 w-4 text-[#652D27]" />
                 </div>
               </div>
               <div>
-                <h3 className="text-2xl font-black text-gray-900 dark:text-white leading-tight">{stat.value}</h3>
-                <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mt-1">{stat.label}</p>
+                <h3 className="text-lg font-black text-[#49332C] dark:text-[#FAF7EF] leading-tight truncate">{stat.value}</h3>
+                <p className="text-[10px] font-bold text-[#49332C]/70 dark:text-[#FAF7EF]/70 uppercase tracking-wider mt-0.5 truncate">{stat.label}</p>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Accountant Multi-Category Financial Ledgers & Reconciliation */}
+      <FinancialBreakdownSection variant="accountant" />
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
@@ -104,18 +121,18 @@ export default function AccountantDashboard() {
                 <AreaChart data={hourlyData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                      <stop offset="5%" stopColor="#652D27" stopOpacity={0.22}/>
+                      <stop offset="95%" stopColor="#652D27" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{fill: '#9ca3af', fontSize: 11}} />
-                  <YAxis axisLine={false} tickLine={false} tick={{fill: '#9ca3af', fontSize: 11}} tickFormatter={(v) => `₹${v/1000}k`} />
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                  <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{fill: '#49332C', fontSize: 11}} />
+                  <YAxis axisLine={false} tickLine={false} tick={{fill: '#49332C', fontSize: 11}} tickFormatter={(v) => `₹${v/1000}k`} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EDE2CF" />
                   <Tooltip 
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #EDE2CF', backgroundColor: '#FFFFFF', boxShadow: '0 4px 6px -1px rgb(101 45 39 / 0.08)' }}
                     formatter={(value: number) => [`₹${value.toLocaleString('en-IN')}`, 'Revenue']}
                   />
-                  <Area type="monotone" dataKey="amount" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                  <Area type="monotone" dataKey="amount" stroke="#652D27" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
                 </AreaChart>
               </ResponsiveContainer>
             )}

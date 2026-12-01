@@ -5,8 +5,11 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme, Button, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from '../../components/Text';
+import { EmptyState } from '../../components/EmptyState';
 import { ms, vs } from '../../utils/responsive';
+import { StandardHeader } from '../../components/StandardHeader';
 import { RootStackParamList } from '../../navigation/RootNavigator';
+import { API_BASE_URL } from '../../config/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LadduOrder'>;
 
@@ -18,7 +21,7 @@ export const LadduOrderScreen: React.FC<Props> = ({ navigation }) => {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   
   React.useEffect(() => {
-    fetch('http://10.0.2.2:5000/api/v1/ticket-categories')
+    fetch(`${API_BASE_URL}/ticket-categories`)
       .then(res => res.json())
       .then(data => {
         if (data.success && data.data) {
@@ -58,61 +61,71 @@ export const LadduOrderScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color={theme.colors.primary} />
-        </TouchableOpacity>
-        <Text variant="h2" color={theme.colors.primary}>Order Laddu</Text>
-      </View>
+    <View style={[styles.container, { backgroundColor: '#FAF7EF' }]}>
+      <StandardHeader
+        title="Maha Prasadam & Laddus"
+        subtitle="Pure Ghee Sacred Offerings"
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        
-        {ladduTypes.map((laddu, index) => {
-          const id = laddu.id || laddu._id;
-          const qty = quantities[id] || 0;
-          return (
-            <View key={id} style={styles.itemCard}>
-              <View style={[styles.iconContainer, { backgroundColor: index % 2 === 0 ? theme.colors.secondary + '20' : theme.colors.primary + '20' }]}>
-                <MaterialCommunityIcons name={index % 2 === 0 ? "food-apple-outline" : "food-apple"} size={ms(32)} color={index % 2 === 0 ? theme.colors.secondary : theme.colors.primary} />
+        {ladduTypes.length === 0 ? (
+          <EmptyState
+            icon="food-apple-outline"
+            title="No Prasadam Available"
+            subtitle="Prasadam bookings are currently unavailable."
+          />
+        ) : (
+          ladduTypes.map((laddu, index) => {
+            const id = laddu.id || laddu._id;
+            const qty = quantities[id] || 0;
+            return (
+              <View key={id} style={styles.itemCard}>
+                <View style={styles.iconContainer}>
+                  <MaterialCommunityIcons name={index % 2 === 0 ? "food-apple-outline" : "food-apple"} size={ms(28)} color="#C69A45" />
+                </View>
+                <View style={styles.itemInfo}>
+                  <Text variant="h3" color="#652D27" style={{ fontWeight: 'bold' }}>{laddu.name}</Text>
+                  <Text variant="body2" color="#49332C">₹{laddu.price} / piece</Text>
+                </View>
+                <View style={styles.stepper}>
+                  <IconButton 
+                    icon="minus" size={ms(20)} iconColor="#652D27" mode="outlined"
+                    style={{ borderColor: '#EDE2CF' }}
+                    onPress={() => updateQuantity(id, -1)} 
+                  />
+                  <Text variant="h3" color="#652D27" style={{ marginHorizontal: ms(8), fontWeight: 'bold' }}>{qty}</Text>
+                  <IconButton 
+                    icon="plus" size={ms(20)} iconColor="#FAF7EF" mode="contained" containerColor="#652D27"
+                    onPress={() => updateQuantity(id, 1)} 
+                  />
+                </View>
               </View>
-              <View style={styles.itemInfo}>
-                <Text variant="h3">{laddu.name}</Text>
-                <Text variant="body2" color={theme.colors.onSurfaceVariant}>₹{laddu.price} / piece</Text>
-              </View>
-              <View style={styles.stepper}>
-                <IconButton 
-                  icon="minus" size={ms(20)} iconColor={theme.colors.primary} mode="outlined"
-                  onPress={() => updateQuantity(id, -1)} 
-                />
-                <Text variant="h3" style={{ marginHorizontal: ms(8) }}>{qty}</Text>
-                <IconButton 
-                  icon="plus" size={ms(20)} iconColor={theme.colors.primary} mode="contained" containerColor={theme.colors.primary + '20'}
-                  onPress={() => updateQuantity(id, 1)} 
-                />
-              </View>
-            </View>
-          );
-        })}
+            );
+          })
+        )}
 
-        <View style={[styles.infoBox, { backgroundColor: theme.colors.secondary + '10', borderColor: theme.colors.secondary }]}>
-          <MaterialCommunityIcons name="information-outline" size={ms(20)} color={theme.colors.secondary} />
-          <Text variant="body2" style={styles.infoText}>
-            Laddus ordered online must be collected from the Prasad counter within 24 hours.
-          </Text>
-        </View>
+        {ladduTypes.length > 0 && (
+          <View style={styles.infoBox}>
+            <MaterialCommunityIcons name="information-outline" size={ms(18)} color="#C69A45" />
+            <Text variant="caption" color="#49332C" style={styles.infoText}>
+              Collect from the Prasad billing counter within 24 hours of booking.
+            </Text>
+          </View>
+        )}
 
       </ScrollView>
 
       {/* Footer */}
       <View style={styles.footer}>
         <View>
-          <Text variant="body2" color={theme.colors.onSurfaceVariant}>Total Amount</Text>
-          <Text variant="h2" color={theme.colors.primary}>₹{totalAmount}</Text>
+          <Text variant="caption" color="#49332C">Total Amount</Text>
+          <Text variant="h2" color="#652D27" style={{ fontWeight: 'bold' }}>₹{totalAmount}</Text>
         </View>
         <Button 
           mode="contained" 
-          buttonColor={theme.colors.primary}
+          buttonColor="#652D27"
+          textColor="#FAF7EF"
           onPress={handleProceed}
           disabled={totalAmount === 0}
           contentStyle={{ height: vs(45), paddingHorizontal: ms(24) }}
@@ -120,7 +133,7 @@ export const LadduOrderScreen: React.FC<Props> = ({ navigation }) => {
           Proceed
         </Button>
       </View>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -145,23 +158,28 @@ const makeStyles = (theme: any) => StyleSheet.create({
   itemCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: ms(16),
-    backgroundColor: theme.colors.surface,
-    borderRadius: ms(12),
-    marginBottom: vs(16),
-    shadowColor: '#000',
+    padding: ms(14),
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(14),
+    marginBottom: vs(12),
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
+    shadowColor: '#652D27',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
   },
   iconContainer: {
-    width: ms(60),
-    height: ms(60),
-    borderRadius: ms(30),
+    width: ms(50),
+    height: ms(50),
+    borderRadius: ms(25),
+    backgroundColor: '#FAF0DB',
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: ms(16),
+    marginRight: ms(14),
   },
   itemInfo: {
     flex: 1,
@@ -172,10 +190,13 @@ const makeStyles = (theme: any) => StyleSheet.create({
   },
   infoBox: {
     flexDirection: 'row',
+    alignItems: 'center',
     padding: ms(12),
-    borderRadius: ms(8),
+    borderRadius: ms(10),
     borderWidth: 1,
-    marginTop: vs(16),
+    borderColor: '#EDE2CF',
+    backgroundColor: '#FFFFFF',
+    marginTop: vs(12),
   },
   infoText: {
     flex: 1,
@@ -187,7 +208,7 @@ const makeStyles = (theme: any) => StyleSheet.create({
     alignItems: 'center',
     padding: ms(16),
     borderTopWidth: 1,
-    borderTopColor: theme.colors.outline,
-    backgroundColor: theme.colors.surface,
+    borderTopColor: '#EDE2CF',
+    backgroundColor: '#FFFFFF',
   }
 });

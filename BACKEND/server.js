@@ -34,7 +34,19 @@ connectDB().then(() => {
     });
   });
 
-  server.listen(PORT, () => {
+  const runningServer = server.listen(PORT, () => {
     console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+  });
+
+  process.once('SIGUSR2', () => {
+    runningServer.close(() => {
+      process.kill(process.pid, 'SIGUSR2');
+    });
+  });
+  process.on('SIGINT', () => {
+    runningServer.close(() => process.exit(0));
+  });
+  process.on('SIGTERM', () => {
+    runningServer.close(() => process.exit(0));
   });
 });

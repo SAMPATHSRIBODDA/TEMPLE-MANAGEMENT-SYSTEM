@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "main": "dist-electron/main.js",
+  "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -43,8 +43,8 @@
   },
   "build": {
     "asar": false,
-    "appId": "com.tms.software",
-    "productName": "TMS Software",
+    "appId": "com.tirtha.software",
+    "productName": "TIRTHA",
     "directories": {
       "output": "dist/"
     },

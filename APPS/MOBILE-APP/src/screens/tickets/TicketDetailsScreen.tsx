@@ -17,22 +17,23 @@ export const TicketDetailsScreen = ({ route, navigation }: any) => {
 
   // Mock QR generation using a placeholder image service for demonstration
   const qrImageUri = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${ticket.qrPayload}`;
-  const isPast = ticket.status !== 'VALID';
+  const isPast = ticket.status !== 'VALID' && ticket.status !== 'Upcoming' && ticket.status !== 'issued';
+  const isCashPending = ticket.status === 'pending_cash' || ticket.paymentStatus === 'pending_cash' || ticket.isPendingCash;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: '#FAF7EF' }]}>
       <View style={styles.navBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color={theme.colors.onBackground} />
+          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color="#49332C" />
         </TouchableOpacity>
-        <Text variant="h3" style={{ fontWeight: 'bold' }}>Ticket Details</Text>
+        <Text variant="h3" style={{ fontWeight: 'bold', color: '#652D27' }}>Pass Details</Text>
         <TouchableOpacity style={styles.backBtn}>
-          <MaterialCommunityIcons name="share-variant" size={ms(24)} color={theme.colors.onBackground} />
+          <MaterialCommunityIcons name="share-variant" size={ms(24)} color="#49332C" />
         </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={[styles.passCard, { backgroundColor: theme.colors.surface }]}>
+        <View style={[styles.passCard, { backgroundColor: '#FFFFFF', borderColor: '#EDE2CF', borderWidth: 1 }]}>
           
           {/* Header */}
           <View style={styles.passHeader}>
@@ -40,17 +41,17 @@ export const TicketDetailsScreen = ({ route, navigation }: any) => {
               {branding?.logo ? (
                 <Image source={{ uri: branding.logo }} style={styles.logo} />
               ) : (
-                <View style={[styles.logo, { backgroundColor: theme.colors.primary }]} />
+                <View style={[styles.logo, { backgroundColor: '#652D27' }]} />
               )}
-              <Text variant="h3" style={{ fontWeight: 'bold', marginLeft: ms(12) }}>{branding?.name || 'Temple App'}</Text>
+              <Text variant="h3" style={{ fontWeight: 'bold', marginLeft: ms(12), color: '#652D27' }}>{branding?.name || 'TIRTHA Sanctuary'}</Text>
             </View>
           </View>
 
           {/* Title */}
-          <View style={[styles.titleSection, { backgroundColor: isPast ? theme.colors.surfaceVariant : theme.colors.primary }]}>
-            <Text variant="h2" style={{ color: isPast ? theme.colors.onSurface : '#FFF', fontWeight: 'bold' }}>{ticket.title}</Text>
-            <Text variant="body1" style={{ color: isPast ? theme.colors.onSurfaceVariant : 'rgba(255,255,255,0.8)', marginTop: vs(4) }}>
-              Booking Ref: {ticket.bookingRef}
+          <View style={[styles.titleSection, { backgroundColor: isCashPending ? '#B25E00' : (isPast ? '#666666' : '#652D27') }]}>
+            <Text variant="h2" style={{ color: '#FAF7EF', fontWeight: 'bold' }}>{ticket.title || ticket.ticketType || 'Darshan Pass'}</Text>
+            <Text variant="body1" style={{ color: '#FAF0DB', marginTop: vs(4) }}>
+              Booking Ref: {ticket.bookingRef || ticket.ticketNumber || ticket.id}
             </Text>
           </View>
 
@@ -58,46 +59,62 @@ export const TicketDetailsScreen = ({ route, navigation }: any) => {
           <View style={styles.detailsGrid}>
             <View style={styles.gridRow}>
               <View style={styles.gridItem}>
-                <Text variant="body2" color={theme.colors.onSurfaceVariant}>Date</Text>
-                <Text variant="body1" style={{ fontWeight: 'bold' }}>{ticket.date}</Text>
+                <Text variant="body2" color="#49332C">Date</Text>
+                <Text variant="body1" style={{ fontWeight: 'bold', color: '#652D27' }}>{ticket.date}</Text>
               </View>
               <View style={styles.gridItem}>
-                <Text variant="body2" color={theme.colors.onSurfaceVariant}>Time</Text>
-                <Text variant="body1" style={{ fontWeight: 'bold' }}>{ticket.time}</Text>
+                <Text variant="body2" color="#49332C">Time</Text>
+                <Text variant="body1" style={{ fontWeight: 'bold', color: '#652D27' }}>{ticket.time || 'General Slot'}</Text>
               </View>
             </View>
-            <View style={[styles.gridRow, { marginTop: vs(24) }]}>
+            <View style={[styles.gridRow, { marginTop: vs(16) }]}>
               <View style={styles.gridItem}>
-                <Text variant="body2" color={theme.colors.onSurfaceVariant}>Persons</Text>
-                <Text variant="body1" style={{ fontWeight: 'bold' }}>{ticket.persons}</Text>
+                <Text variant="body2" color="#49332C">Devotees</Text>
+                <Text variant="body1" style={{ fontWeight: 'bold', color: '#652D27' }}>{ticket.persons || 1} Persons</Text>
               </View>
               <View style={styles.gridItem}>
-                <Text variant="body2" color={theme.colors.onSurfaceVariant}>Entry Gate</Text>
-                <Text variant="body1" style={{ fontWeight: 'bold' }}>{ticket.gate || 'Main Gate'}</Text>
+                <Text variant="body2" color="#49332C">Payment</Text>
+                <Text variant="body1" style={{ fontWeight: 'bold', color: isCashPending ? '#B25E00' : '#2E7D32' }}>
+                  {isCashPending ? '● Cash Pending' : '● Paid'}
+                </Text>
               </View>
             </View>
           </View>
 
           {/* Separator */}
           <View style={styles.separatorContainer}>
-            <View style={[styles.dashedLine, { borderColor: theme.colors.outline }]} />
+            <View style={[styles.dashedLine, { borderColor: '#EDE2CF' }]} />
           </View>
 
           {/* QR Code Section */}
           <View style={styles.qrSection}>
-            <Text variant="body2" color={theme.colors.onSurfaceVariant} style={{ marginBottom: vs(16) }}>
-              Present this QR code at the entry gate
-            </Text>
-            
-            <TouchableOpacity onPress={() => setQRModalVisible(true)} activeOpacity={0.8} style={[styles.qrWrapper, isPast && { opacity: 0.3 }]}>
-              <Image source={{ uri: qrImageUri }} style={styles.qrImage} />
-            </TouchableOpacity>
+            {isCashPending ? (
+              <View style={{ alignItems: 'center', padding: ms(12), backgroundColor: '#FFF7E6', borderRadius: ms(10), borderWidth: 1, borderColor: '#E5C07B', width: '100%' }}>
+                <MaterialCommunityIcons name="cash-clock" size={ms(40)} color="#B25E00" />
+                <Text variant="body1" style={{ fontWeight: 'bold', color: '#B25E00', marginTop: vs(4) }}>
+                  Counter Cash Voucher
+                </Text>
+                <Text variant="caption" color="#49332C" align="center" style={{ marginTop: vs(4) }}>
+                  Present reference code at the temple counter. Scannable QR pass will unlock upon payment.
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text variant="body2" color="#49332C" style={{ marginBottom: vs(16) }}>
+                  Present this QR code at the entry gate
+                </Text>
+                
+                <TouchableOpacity onPress={() => setQRModalVisible(true)} activeOpacity={0.8} style={[styles.qrWrapper, isPast && { opacity: 0.3 }]}>
+                  <Image source={{ uri: qrImageUri }} style={styles.qrImage} />
+                </TouchableOpacity>
 
-            <Text variant="body2" style={{ marginTop: vs(16), fontWeight: 'bold' }}>
-              {ticket.qrPayload}
-            </Text>
+                <Text variant="body2" style={{ marginTop: vs(16), fontWeight: 'bold', color: '#652D27' }}>
+                  {ticket.qrPayload}
+                </Text>
+              </>
+            )}
 
-            {isPast && (
+            {isPast && !isCashPending && (
               <View style={[styles.statusBadge, { backgroundColor: ticket.status === 'USED' ? '#FF9500' : '#FF3B30' }]}>
                 <Text variant="body2" style={{ color: '#FFF', fontWeight: 'bold' }}>TICKET {ticket.status}</Text>
               </View>

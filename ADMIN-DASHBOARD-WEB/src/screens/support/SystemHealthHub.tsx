@@ -1,178 +1,203 @@
 import React, { useState } from 'react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { Activity, Server, Smartphone, Users, Building2, AlertTriangle, ShieldCheck, Ticket, HeadphonesIcon, MonitorPlay, BellRing, Terminal } from 'lucide-react';
-import { healthMetrics, systemLogs, securityEvents } from '../../data/mockData';
+import { Activity, Server, Smartphone, Building2, Terminal, RefreshCw, Loader2, BellRing, Send } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import api from '../../services/api';
 
 export const SystemHealthHub = () => {
   const [activeTab, setActiveTab] = useState<'errors' | 'security'>('errors');
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMsg, setAlertMsg] = useState('');
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const queryClient = useQueryClient();
+
+  const { data: health, isLoading, isFetching, refetch } = useQuery({
+    queryKey: ['system-health'],
+    queryFn: async () => {
+      const res = await api.get('/system/health');
+      return res.data.data;
+    },
+  });
+
+  const broadcastMutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/system/notifications', {
+        title: alertTitle,
+        message: alertMsg,
+        type: 'Alert',
+        targetRole: 'All',
+      });
+    },
+    onSuccess: () => {
+      setShowAlertModal(false);
+      setAlertTitle('');
+      setAlertMsg('');
+      queryClient.invalidateQueries({ queryKey: ['system-notifications'] });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="animate-spin text-[#652D27]" size={32} />
+      </div>
+    );
+  }
+
+  const auditLogs = health?.auditLogs || [];
+  const securityEvents = health?.securityEvents || [];
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">System Monitoring & Support</h1>
-        <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Network Operations Center (NOC) and Support Hub.</p>
+      <div className="flex items-center justify-between gap-4 mb-2">
+        <div>
+          <h1 className="text-2xl font-bold text-[#49332C] tracking-tight">System Monitoring & Support</h1>
+          <p className="text-[#49332C]/70 text-sm mt-1">Live backend connectivity, MongoDB health, and security audit trail.</p>
+        </div>
+        <button
+          onClick={() => refetch()}
+          className="px-3.5 py-2 bg-[#FFFFFF] border border-[#EDE2CF] text-[#49332C] text-sm font-semibold rounded-xl hover:border-[#C69A45] flex items-center gap-2 cursor-pointer"
+        >
+          <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} /> Refresh
+        </button>
       </div>
 
-      {/* Health KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl p-5 rounded-2xl border border-white/40 dark:border-gray-700/50 shadow-sm col-span-1 lg:col-span-2 flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Active Traffic</p>
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-3xl font-bold text-gray-900 dark:text-gray-100">{healthMetrics.activeUsers.toLocaleString()}</h2>
-              <span className="text-sm font-medium text-gray-500 dark:text-gray-400">Users</span>
-            </div>
-            <div className="flex items-center gap-2 mt-2 text-xs font-semibold text-gray-500 dark:text-gray-400">
-              <Building2 size={14} /> {healthMetrics.onlineTemples} Temples Online
-            </div>
-          </div>
-          <div className="h-16 w-32">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={healthMetrics.activeTraffic}>
-                <defs>
-                  <linearGradient id="colorTraffic" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#10B981" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <Area type="monotone" dataKey="users" stroke="#10B981" strokeWidth={2} fill="url(#colorTraffic)" isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#EDE2CF] shadow-sm">
+          <p className="text-xs font-semibold uppercase text-[#49332C]/65 mb-1">Active Sessions</p>
+          <h2 className="text-3xl font-bold text-[#49332C]">{(health?.activeUsers || 0).toLocaleString()}</h2>
+          <div className="flex items-center gap-2 mt-2 text-xs font-semibold text-[#652D27]">
+            <Building2 size={14} /> {health?.onlineTemples || 0} / {health?.totalTemples || 0} Temples Active
           </div>
         </div>
 
-        <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl p-5 rounded-2xl border border-white/40 dark:border-gray-700/50 shadow-sm flex flex-col justify-center">
+        <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#EDE2CF] shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <Activity size={16} className="text-primary" />
-            <p className="text-sm font-bold text-gray-900 dark:text-gray-100">API Health</p>
+            <Activity size={16} className="text-[#652D27]" />
+            <p className="text-sm font-bold text-[#49332C]">API & MongoDB</p>
           </div>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">{healthMetrics.apiUptime}%</h3>
-          <div className="flex items-center gap-1.5 text-success">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
-            <span className="text-xs font-bold uppercase tracking-wider">Operational</span>
-          </div>
+          <h3 className="text-xl font-bold text-[#49332C]">{health?.services?.database || 'Connected'}</h3>
+          <p className="text-xs text-[#652D27] mt-1 font-semibold uppercase">{health?.services?.api || 'Operational'}</p>
         </div>
 
-        <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl p-5 rounded-2xl border border-white/40 dark:border-gray-700/50 shadow-sm flex flex-col justify-center">
+        <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#EDE2CF] shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <Server size={16} className="text-primary" />
-            <p className="text-sm font-bold text-gray-900 dark:text-gray-100">Desktop Software</p>
+            <Server size={16} className="text-[#652D27]" />
+            <p className="text-sm font-bold text-[#49332C]">Socket Server</p>
           </div>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">{healthMetrics.softwareUptime}%</h3>
-          <div className="flex items-center gap-1.5 text-success">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
-            <span className="text-xs font-bold uppercase tracking-wider">Operational</span>
-          </div>
+          <h3 className="text-xl font-bold text-[#49332C]">{health?.services?.realtimeSockets || 'Active'}</h3>
+          <p className="text-xs text-[#49332C]/65 mt-1">Uptime: {Math.floor((health?.uptimeSeconds || 0) / 60)} mins</p>
         </div>
 
-        <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl p-5 rounded-2xl border border-white/40 dark:border-gray-700/50 shadow-sm flex flex-col justify-center">
+        <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#EDE2CF] shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <Smartphone size={16} className="text-primary" />
-            <p className="text-sm font-bold text-gray-900 dark:text-gray-100">Mobile Apps</p>
+            <Smartphone size={16} className="text-[#652D27]" />
+            <p className="text-sm font-bold text-[#49332C]">Recorded Audits</p>
           </div>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">{healthMetrics.appUptime}%</h3>
-          <div className="flex items-center gap-1.5 text-success">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
-            <span className="text-xs font-bold uppercase tracking-wider">Operational</span>
-          </div>
+          <h3 className="text-xl font-bold text-[#49332C]">{auditLogs.length}</h3>
+          <p className="text-xs text-[#49332C]/65 mt-1">Recent system logs</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Log Terminal */}
-        <div className="lg:col-span-2 bg-[#0F172A] rounded-2xl shadow-xl overflow-hidden flex flex-col border border-gray-800 h-[400px]">
-          <div className="flex items-center justify-between bg-[#1E293B] px-4 h-12 border-b border-gray-800">
-            <div className="flex gap-1">
-              <div className="w-3 h-3 rounded-full bg-danger/80"></div>
-              <div className="w-3 h-3 rounded-full bg-warning/80"></div>
-              <div className="w-3 h-3 rounded-full bg-success/80"></div>
-            </div>
+        <div className="lg:col-span-2 bg-[#49332C] rounded-2xl shadow-xl overflow-hidden flex flex-col border border-[#C69A45]/30 h-[400px]">
+          <div className="flex items-center justify-between bg-[#652D27] px-4 h-12 border-b border-[#C69A45]/30">
             <div className="flex gap-2">
-              <button 
+              <button
                 onClick={() => setActiveTab('errors')}
-                className={`px-3 py-1 rounded text-xs font-semibold font-mono transition-colors cursor-pointer ${activeTab === 'errors' ? 'bg-gray-800 text-white' : 'text-gray-400 dark:text-gray-500 hover:text-white'}`}
+                className={`px-3 py-1 rounded text-xs font-semibold font-mono cursor-pointer ${
+                  activeTab === 'errors' ? 'bg-[#49332C] text-[#FAF7EF]' : 'text-[#FAF7EF]/60'
+                }`}
               >
-                system.log
+                audit.log
               </button>
-              <button 
+              <button
                 onClick={() => setActiveTab('security')}
-                className={`px-3 py-1 rounded text-xs font-semibold font-mono transition-colors cursor-pointer ${activeTab === 'security' ? 'bg-gray-800 text-white' : 'text-gray-400 dark:text-gray-500 hover:text-white'}`}
+                className={`px-3 py-1 rounded text-xs font-semibold font-mono cursor-pointer ${
+                  activeTab === 'security' ? 'bg-[#49332C] text-[#FAF7EF]' : 'text-[#FAF7EF]/60'
+                }`}
               >
-                auth_audit.log
+                auth_security.log
               </button>
             </div>
-            <Terminal size={16} className="text-gray-500 dark:text-gray-400" />
+            <Terminal size={16} className="text-[#C69A45]" />
           </div>
-          <div className="flex-1 p-4 overflow-y-auto font-mono text-xs custom-scrollbar">
+
+          <div className="flex-1 p-4 overflow-y-auto font-mono text-xs space-y-2">
             {activeTab === 'errors' ? (
-              <div className="space-y-2">
-                {systemLogs.map(log => (
-                  <div key={log.id} className="flex gap-3 hover:bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl/5 p-1 rounded transition-colors">
-                    <span className="text-gray-500 dark:text-gray-400 shrink-0">{new Date(log.timestamp).toLocaleTimeString()}</span>
-                    <span className={`shrink-0 font-bold ${log.level === 'ERROR' ? 'text-danger' : log.level === 'WARN' ? 'text-warning' : 'text-primary'}`}>[{log.level}]</span>
-                    <span className="text-emerald-400 shrink-0">[{log.source}]</span>
-                    <span className="text-gray-300">{log.message}</span>
+              auditLogs.length === 0 ? (
+                <p className="text-[#FAF7EF]/60">No audit logs found.</p>
+              ) : (
+                auditLogs.map((log: any) => (
+                  <div key={log._id} className="flex gap-3 p-1 rounded hover:bg-[#FFFFFF]/5">
+                    <span className="text-[#FAF7EF]/55 shrink-0">{new Date(log.createdAt).toLocaleTimeString()}</span>
+                    <span className="text-[#C69A45] font-bold shrink-0">[{log.action}]</span>
+                    <span className="text-[#FAF7EF]">{log.entity} • {log.ipAddress || 'local'}</span>
                   </div>
-                ))}
-              </div>
+                ))
+              )
+            ) : securityEvents.length === 0 ? (
+              <p className="text-[#FAF7EF]/60">No security events logged yet.</p>
             ) : (
-              <div className="space-y-2">
-                {securityEvents.map(event => (
-                  <div key={event.id} className="flex gap-3 hover:bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl/5 p-1 rounded transition-colors">
-                    <span className="text-gray-500 dark:text-gray-400 shrink-0">{new Date(event.timestamp).toLocaleTimeString()}</span>
-                    <span className={`shrink-0 font-bold ${event.action.includes('Failed') ? 'text-danger' : 'text-success'}`}>[{event.action}]</span>
-                    <span className="text-purple-400 shrink-0">{event.user}</span>
-                    <span className="text-gray-300">via {event.device} ({event.ip}) {event.target && `-> ${event.target}`}</span>
-                  </div>
-                ))}
-              </div>
+              securityEvents.map((ev: any) => (
+                <div key={ev._id} className="flex gap-3 p-1 rounded hover:bg-[#FFFFFF]/5">
+                  <span className="text-[#FAF7EF]/55 shrink-0">{new Date(ev.createdAt).toLocaleTimeString()}</span>
+                  <span className="text-[#C69A45] font-bold shrink-0">[{ev.action}]</span>
+                  <span className="text-[#FAF7EF]">{ev.userId?.email || 'System'} • {ev.ipAddress || 'local'}</span>
+                </div>
+              ))
             )}
           </div>
         </div>
 
-        {/* Support Actions */}
-        <div className="flex flex-col gap-4">
-          <button className="flex items-center gap-4 p-5 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm hover:border-primary/50 hover:shadow-md transition-all group cursor-pointer text-left">
-            <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
-              <Ticket size={24} />
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-900 dark:text-gray-100 group-hover:text-primary transition-colors">Raise Ticket</h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Escalate issues to engineering</p>
-            </div>
-          </button>
-          
-          <button className="flex items-center gap-4 p-5 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm hover:border-primary/50 hover:shadow-md transition-all group cursor-pointer text-left">
-            <div className="w-12 h-12 bg-success/10 rounded-xl flex items-center justify-center text-success group-hover:scale-110 transition-transform">
-              <HeadphonesIcon size={24} />
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-900 dark:text-gray-100">Customer Support</h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Join active temple support chats</p>
-            </div>
-          </button>
-
-          <button className="flex items-center gap-4 p-5 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm hover:border-primary/50 hover:shadow-md transition-all group cursor-pointer text-left">
-            <div className="w-12 h-12 bg-warning/10 rounded-xl flex items-center justify-center text-warning group-hover:scale-110 transition-transform">
-              <MonitorPlay size={24} />
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-900 dark:text-gray-100">Remote Assistance</h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Initiate secure screen-sharing</p>
-            </div>
-          </button>
-
-          <button className="flex items-center gap-4 p-5 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm hover:border-primary/50 hover:shadow-md transition-all group cursor-pointer text-left">
-            <div className="w-12 h-12 bg-danger/10 rounded-xl flex items-center justify-center text-danger group-hover:scale-110 transition-transform">
-              <BellRing size={24} />
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-900 dark:text-gray-100">Maintenance Alert</h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Broadcast downtime notifications</p>
-            </div>
+        <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm p-6 flex flex-col justify-between">
+          <div>
+            <h3 className="text-base font-bold text-[#49332C] mb-2">Broadcast Alert</h3>
+            <p className="text-xs text-[#49332C]/70 mb-4">
+              Send a live platform notification saved in MongoDB and pushed to connected clients via Socket.IO.
+            </p>
+          </div>
+          <button
+            onClick={() => setShowAlertModal(true)}
+            className="w-full flex items-center justify-center gap-2 py-3 bg-[#652D27] text-[#FAF7EF] rounded-xl font-semibold text-sm hover:bg-[#49332C] cursor-pointer"
+          >
+            <BellRing size={16} /> Send Platform Alert
           </button>
         </div>
       </div>
+
+      {showAlertModal && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-[#49332C]">Broadcast Notification</h3>
+            <input
+              type="text"
+              placeholder="Alert Title"
+              value={alertTitle}
+              onChange={(e) => setAlertTitle(e.target.value)}
+              className="input-field"
+            />
+            <textarea
+              placeholder="Alert Message..."
+              rows={3}
+              value={alertMsg}
+              onChange={(e) => setAlertMsg(e.target.value)}
+              className="input-field py-2 h-auto"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowAlertModal(false)} className="px-4 py-2 border border-[#EDE2CF] rounded-xl text-sm">
+                Cancel
+              </button>
+              <button
+                disabled={!alertTitle || !alertMsg || broadcastMutation.isPending}
+                onClick={() => broadcastMutation.mutate()}
+                className="px-4 py-2 bg-[#652D27] text-[#FAF7EF] rounded-xl text-sm font-semibold flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+              >
+                <Send size={14} /> Send
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

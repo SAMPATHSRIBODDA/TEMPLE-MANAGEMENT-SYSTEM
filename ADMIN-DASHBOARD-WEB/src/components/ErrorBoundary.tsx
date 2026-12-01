@@ -33,12 +33,20 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle size={32} />
             </div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Something went wrong</h1>
-            <p className="text-gray-500 dark:text-gray-400 mb-6 text-sm">
-              We encountered an unexpected error. Our team has been notified.
+            <p className="text-gray-500 dark:text-gray-400 mb-4 text-sm">
+              We encountered an unexpected error.
             </p>
+            {this.state.error && (
+              <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-xl text-left text-xs font-mono text-red-800 max-h-32 overflow-y-auto">
+                {this.state.error.message || String(this.state.error)}
+              </div>
+            )}
             <button
-              onClick={() => window.location.reload()}
-              className="w-full bg-primary hover:bg-primary-dark text-white font-semibold py-3 rounded-xl transition-colors shadow-sm"
+              onClick={() => {
+                this.setState({ hasError: false, error: null });
+                window.location.reload();
+              }}
+              className="w-full bg-[#652D27] hover:bg-[#49332C] text-[#FAF7EF] font-semibold py-3 rounded-xl transition-colors shadow-sm cursor-pointer"
             >
               Refresh Page
             </button>

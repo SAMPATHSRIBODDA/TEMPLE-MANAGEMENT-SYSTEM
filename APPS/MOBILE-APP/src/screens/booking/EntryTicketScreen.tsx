@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useTheme, Button, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from '../../components/Text';
-import { ms, vs } from '../../utils/responsive';
+import { StandardHeader } from '../../components/StandardHeader';
+import { EmptyState } from '../../components/EmptyState';
 import { RootStackParamList } from '../../navigation/RootNavigator';
+import { API_BASE_URL } from '../../config/api';
+import { useBranding } from '../../branding/brandingContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EntryTickets'>;
 
@@ -19,222 +20,507 @@ const generateDates = () => {
     dates.push({
       date: d.getDate().toString().padStart(2, '0'),
       day: d.toLocaleString('en-US', { weekday: 'short' }),
-      fullDate: d.toISOString().split('T')[0]
+      month: d.toLocaleString('en-US', { month: 'short' }),
+      fullDate: d.toISOString().split('T')[0],
+      isToday: i === 0,
     });
   }
   return dates;
 };
 
 export const EntryTicketScreen: React.FC<Props> = ({ navigation }) => {
-  const theme = useTheme();
-  const styles = makeStyles(theme);
-  
+  const { branding } = useBranding();
+  const dates = generateDates();
+
   const [categories, setCategories] = useState<any[]>([]);
-  const [ticketType, setTicketType] = useState<any>(null);
-  const [selectedDate, setSelectedDate] = useState(generateDates()[0].fullDate);
-  const [persons, setPersons] = useState(1);
-  
-  React.useEffect(() => {
-    fetch('http://10.0.2.2:5000/api/v1/ticket-categories')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.data) {
-          const activeTickets = data.data.filter((t:any) => t.isActive);
-          setCategories(activeTickets);
-          if (activeTickets.length > 0) setTicketType(activeTickets[0]);
+  const [selectedTicket, setSelectedTicket] = useState<any>(null);
+  const [selectedDate, setSelectedDate] = useState(dates[0].fullDate);
+  const [devoteeCount, setDevoteeCount] = useState(1);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const tId = branding?.id && branding.id !== 'tirtha-default' ? branding.id : '';
+    fetch(`${API_BASE_URL}/ticket-categories${tId ? `?templeId=${encodeURIComponent(tId)}` : ''}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.data)) {
+          const active = data.data.filter((t: any) => t.isActive !== false);
+          setCategories(active);
+          if (active.length > 0) {
+            setSelectedTicket(active[0]);
+          }
+        } else {
+          setCategories([]);
         }
       })
-      .catch(e => console.error(e));
-  }, []);
+      .catch(() => {
+        setCategories([]);
+      })
+      .finally(() => setLoading(false));
+  }, [branding?.id]);
 
-  const groupedSections = categories.reduce((acc: any, curr: any) => {
-    if (!acc[curr.sectionName]) acc[curr.sectionName] = [];
-    acc[curr.sectionName].push(curr);
-    return acc;
-  }, {});
-
-  const pricePerPerson = ticketType ? ticketType.price : 50;
+  const currentTicket = selectedTicket || (categories.length > 0 ? categories[0] : null);
+  const unitPrice = currentTicket ? currentTicket.price : 0;
+  const totalPrice = unitPrice * devoteeCount;
 
   const handleProceed = () => {
-    if (!ticketType) return;
+    if (!currentTicket) return;
     navigation.navigate('BookingSummary', {
-      title: ticketType.name,
+      title: currentTicket.name,
       date: selectedDate,
-      slot: 'N/A',
-      quantity: persons,
-      totalPrice: persons * pricePerPerson,
-      type: 'Ticket'
+      slot: currentTicket.timeSlots?.[0] || 'Open Sanctuary Hours',
+      quantity: devoteeCount,
+      totalPrice: totalPrice,
+      type: 'Ticket',
+      categoryId: currentTicket._id,
+      sectionName: currentTicket.sectionName || 'General',
     });
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color={theme.colors.primary} />
-        </TouchableOpacity>
-        <Text variant="h2" color={theme.colors.primary}>Bookings</Text>
-      </View>
+    <View style={styles.container}>
+      {/* Standard Unified Sacred Header */}
+      <StandardHeader
+        title="Sanctuary Entry Passes"
+        subtitle={branding?.name || 'TIRTHA Sacred Sanctuary'}
+        onBack={() => navigation.goBack()}
+        rightIcon="help-circle-outline"
+        onRightPress={() => navigation.navigate('DevoteeSupport')}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        
-        {categories.length === 0 && (
-          <Text variant="body2" color="#999" style={{ marginVertical: vs(16) }}>No active tickets found.</Text>
-        )}
-
-        {Object.keys(groupedSections).map(sectionName => (
-          <View key={sectionName} style={{ marginBottom: vs(8) }}>
-            <Text variant="h3" style={styles.sectionTitle}>{sectionName}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row' }}>
-              {groupedSections[sectionName].map((typeObj: any) => {
-                const isSelected = ticketType?._id === typeObj._id;
-                return (
-                  <TouchableOpacity 
-                    key={typeObj._id}
-                    onPress={() => setTicketType(typeObj)}
-                    style={[
-                      styles.typeItem, 
-                      { minWidth: ms(140), marginRight: ms(12), marginBottom: vs(12) },
-                      isSelected ? { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary } : { borderColor: theme.colors.outline }
-                    ]}
-                  >
-                    <Text variant="body1" style={{ fontWeight: 'bold', textAlign: 'center' }} color={isSelected ? '#FFF' : theme.colors.primary}>{typeObj.name}</Text>
-                    <Text variant="body2" style={{ textAlign: 'center' }} color={isSelected ? '#FFF' : '#666'}>
-                      ₹{typeObj.price} / person
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+        {/* Step 1: Select Date */}
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.stepBadge}>
+              <Text variant="caption" color="#FFFFFF" style={styles.stepNum}>
+                1
+              </Text>
+            </View>
+            <Text variant="body1" color="#652D27" style={styles.sectionTitle}>
+              Select Darshan Date
+            </Text>
           </View>
-        ))}
 
-        {/* Date Selection */}
-        <Text variant="h3" style={styles.sectionTitle}>Select Date</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateStrip}>
-          {generateDates().map((item) => {
-            const isSelected = selectedDate === item.fullDate;
-            return (
-              <TouchableOpacity 
-                key={item.fullDate}
-                onPress={() => setSelectedDate(item.fullDate)}
-                style={[
-                  styles.dateItem, 
-                  isSelected ? { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary } : { borderColor: theme.colors.outline }
-                ]}
-              >
-                <Text variant="body2" color={isSelected ? '#FFF' : '#666'}>{item.day}</Text>
-                <Text variant="h2" color={isSelected ? '#FFF' : theme.colors.primary}>{item.date}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {/* Persons Counter */}
-        <Text variant="h3" style={styles.sectionTitle}>Number of Persons</Text>
-        <View style={styles.counterContainer}>
-          <IconButton 
-            icon="minus" 
-            size={ms(24)} 
-            iconColor={theme.colors.primary}
-            mode="outlined"
-            onPress={() => setPersons(Math.max(1, persons - 1))} 
-          />
-          <Text variant="h2" style={styles.counterText}>{persons}</Text>
-          <IconButton 
-            icon="plus" 
-            size={ms(24)}
-            iconColor={theme.colors.primary}
-            mode="contained"
-            containerColor={theme.colors.primary + '20'}
-            onPress={() => setPersons(Math.min(20, persons + 1))} 
-          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateScroll}>
+            {dates.map((d) => {
+              const isSelected = selectedDate === d.fullDate;
+              return (
+                <TouchableOpacity
+                  key={d.fullDate}
+                  onPress={() => setSelectedDate(d.fullDate)}
+                  style={[styles.dateCard, isSelected && styles.dateCardActive]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    variant="caption"
+                    color={isSelected ? '#FAF7EF' : '#49332C'}
+                    style={[styles.dateDay, isSelected && styles.dateDayActive]}
+                  >
+                    {d.isToday ? 'TODAY' : d.day.toUpperCase()}
+                  </Text>
+                  <Text
+                    variant="h2"
+                    color={isSelected ? '#FAF7EF' : '#652D27'}
+                    style={[styles.dateNum, isSelected && styles.dateNumActive]}
+                  >
+                    {d.date}
+                  </Text>
+                  <Text
+                    variant="caption"
+                    color={isSelected ? '#FAF0DB' : '#888888'}
+                    style={styles.dateMonth}
+                  >
+                    {d.month}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
+        {/* Step 2: Select Pass Category */}
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.stepBadge}>
+              <Text variant="caption" color="#FFFFFF" style={styles.stepNum}>
+                2
+              </Text>
+            </View>
+            <Text variant="body1" color="#652D27" style={styles.sectionTitle}>
+              Choose Pass Tier
+            </Text>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator size="small" color="#652D27" style={{ marginVertical: 20 }} />
+          ) : categories.length === 0 ? (
+            <EmptyState
+              icon="ticket-confirmation-outline"
+              title="No Passes Available"
+              subtitle="No entry passes have been added by temple admin yet."
+            />
+          ) : (
+            categories.map((tier) => {
+              const isSelected = currentTicket?._id === tier._id;
+              return (
+                <TouchableOpacity
+                  key={tier._id}
+                  onPress={() => setSelectedTicket(tier)}
+                  style={[styles.tierCard, isSelected && styles.tierCardActive]}
+                  activeOpacity={0.88}
+                >
+                  <View style={styles.tierRadioBox}>
+                    <MaterialCommunityIcons
+                      name={isSelected ? 'radiobox-marked' : 'radiobox-blank'}
+                      size={22}
+                      color={isSelected ? '#652D27' : '#C69A45'}
+                    />
+                  </View>
+
+                  <View style={styles.tierInfo}>
+                    <View style={styles.tierTitleRow}>
+                      <Text variant="body1" color="#49332C" style={styles.tierName}>
+                        {tier.name}
+                      </Text>
+                      <View style={[styles.tierPriceBadge, tier.price === 0 && styles.freeBadge]}>
+                        <Text
+                          variant="caption"
+                          color={tier.price === 0 ? '#2E7D32' : '#652D27'}
+                          style={styles.tierPriceText}
+                        >
+                          {tier.price === 0 ? 'FREE' : `₹${tier.price}`}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {tier.sectionName ? (
+                      <View style={styles.sectionTag}>
+                        <Text variant="caption" color="#C69A45" style={{ fontSize: 10, fontWeight: '700' }}>
+                          {tier.sectionName.toUpperCase()}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {tier.description ? (
+                      <Text variant="caption" color="#666666" style={styles.tierDesc}>
+                        {tier.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </View>
+
+        {/* Step 3: Number of Devotees Stepper */}
+        {categories.length > 0 && (
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.stepBadge}>
+                <Text variant="caption" color="#FFFFFF" style={styles.stepNum}>
+                  3
+                </Text>
+              </View>
+              <Text variant="body1" color="#652D27" style={styles.sectionTitle}>
+                Number of Devotees
+              </Text>
+            </View>
+
+            <View style={styles.stepperRow}>
+              <View style={{ flex: 1 }}>
+                <Text variant="body2" color="#49332C" style={{ fontWeight: '600' }}>
+                  Devotee Headcount
+                </Text>
+                <Text variant="caption" color="#888888">
+                  Max 10 per booking
+                </Text>
+              </View>
+
+              <View style={styles.stepperContainer}>
+                <TouchableOpacity
+                  style={[styles.stepperBtn, devoteeCount <= 1 && styles.stepperBtnDisabled]}
+                  onPress={() => setDevoteeCount(Math.max(1, devoteeCount - 1))}
+                  disabled={devoteeCount <= 1}
+                >
+                  <MaterialCommunityIcons
+                    name="minus"
+                    size={18}
+                    color={devoteeCount <= 1 ? '#CCCCCC' : '#652D27'}
+                  />
+                </TouchableOpacity>
+
+                <View style={styles.countBox}>
+                  <Text variant="h3" color="#652D27" style={styles.countText}>
+                    {devoteeCount}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.stepperBtn, devoteeCount >= 10 && styles.stepperBtnDisabled]}
+                  onPress={() => setDevoteeCount(Math.min(10, devoteeCount + 1))}
+                  disabled={devoteeCount >= 10}
+                >
+                  <MaterialCommunityIcons
+                    name="plus"
+                    size={18}
+                    color={devoteeCount >= 10 ? '#CCCCCC' : '#652D27'}
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
       </ScrollView>
 
-      {/* Footer */}
-      <View style={styles.footer}>
-        <View>
-          <Text variant="body2" color={theme.colors.onSurfaceVariant}>Total Amount</Text>
-          <Text variant="h2" color={theme.colors.primary}>₹{persons * pricePerPerson}</Text>
+      {/* Bottom Sticky Action Bar */}
+      {currentTicket && (
+        <View style={styles.bottomBar}>
+          <View style={styles.totalInfo}>
+            <Text variant="caption" color="#666666">
+              Total Payable
+            </Text>
+            <Text variant="h2" color="#652D27" style={styles.totalAmount}>
+              {totalPrice === 0 ? 'FREE' : `₹${totalPrice}`}
+            </Text>
+            <Text variant="caption" color="#888888" style={{ fontSize: 10 }}>
+              {devoteeCount} Devotee{devoteeCount > 1 ? 's' : ''} • {currentTicket?.name || 'Pass'}
+            </Text>
+          </View>
+
+          <TouchableOpacity style={styles.proceedButton} onPress={handleProceed} activeOpacity={0.88}>
+            <Text variant="body1" color="#FAF7EF" style={styles.proceedText}>
+              Continue →
+            </Text>
+          </TouchableOpacity>
         </View>
-        <Button 
-          mode="contained" 
-          buttonColor={theme.colors.primary}
-          onPress={handleProceed}
-          contentStyle={{ height: vs(45), paddingHorizontal: ms(24) }}
-        >
-          Proceed
-        </Button>
-      </View>
-    </SafeAreaView>
+      )}
+    </View>
   );
 };
 
-const makeStyles = (theme: any) => StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: ms(16),
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.outline,
-  },
-  backButton: {
-    marginRight: ms(16),
+    backgroundColor: '#FAF7EF',
   },
   scrollContent: {
-    padding: ms(16),
-    paddingBottom: vs(40),
+    padding: 16,
+    paddingBottom: 110,
+  },
+  sectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
+    elevation: 2,
+    shadowColor: '#652D27',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#652D27',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  stepNum: {
+    fontWeight: 'bold',
+    fontSize: 11,
   },
   sectionTitle: {
-    marginBottom: vs(12),
-    marginTop: vs(8),
+    fontWeight: '700',
+    fontSize: 15,
   },
-  typeContainer: {
+  dateScroll: {
+    gap: 8,
+    paddingVertical: 4,
+  },
+  dateCard: {
+    width: 64,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#FAF7EF',
+    borderWidth: 1.5,
+    borderColor: '#EDE2CF',
+    alignItems: 'center',
+  },
+  dateCardActive: {
+    backgroundColor: '#652D27',
+    borderColor: '#652D27',
+  },
+  dateDay: {
+    fontWeight: '700',
+    fontSize: 10,
+    marginBottom: 2,
+  },
+  dateDayActive: {
+    color: '#FAF0DB',
+  },
+  dateNum: {
+    fontWeight: 'bold',
+    fontSize: 18,
+  },
+  dateNumActive: {
+    color: '#FAF7EF',
+  },
+  dateMonth: {
+    fontSize: 10,
+    marginTop: 2,
+  },
+  tierCard: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: vs(24),
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#EDE2CF',
+    backgroundColor: '#FAF7EF',
+    marginBottom: 10,
   },
-  typeItem: {
+  tierCardActive: {
+    borderColor: '#652D27',
+    backgroundColor: '#FAF0DB',
+  },
+  tierRadioBox: {
+    marginRight: 10,
+  },
+  tierInfo: {
     flex: 1,
-    padding: ms(16),
-    borderRadius: ms(12),
-    borderWidth: 1,
-    marginHorizontal: ms(4),
-    alignItems: 'center',
   },
-  dateStrip: {
-    flexDirection: 'row',
-    marginBottom: vs(24),
-  },
-  dateItem: {
-    width: ms(60),
-    height: vs(70),
-    borderRadius: ms(12),
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: ms(12),
-  },
-  counterContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: vs(32),
-  },
-  counterText: {
-    marginHorizontal: ms(24),
-  },
-  footer: {
+  tierTitleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: ms(16),
+    marginBottom: 3,
+  },
+  tierName: {
+    fontWeight: '700',
+    fontSize: 14,
+    flex: 1,
+    marginRight: 8,
+  },
+  tierPriceBadge: {
+    backgroundColor: '#FAF7EF',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C69A45',
+  },
+  freeBadge: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#81C784',
+  },
+  tierPriceText: {
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+  sectionTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FAF0DB',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    marginBottom: 4,
+  },
+  tierDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  stepperContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FAF7EF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
+    padding: 4,
+  },
+  stepperBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
+  },
+  stepperBtnDisabled: {
+    backgroundColor: '#F5F5F5',
+    borderColor: '#E0E0E0',
+  },
+  countBox: {
+    width: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: {
+    fontWeight: 'bold',
+    fontSize: 16,
+  },
+  guidelinesCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FAF0DB',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(198, 154, 69, 0.4)',
+  },
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: theme.colors.outline,
-    backgroundColor: theme.colors.surface,
-  }
+    borderTopColor: '#EDE2CF',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+  },
+  totalInfo: {
+    flex: 1,
+  },
+  totalAmount: {
+    fontWeight: 'bold',
+    fontSize: 20,
+    marginTop: 1,
+  },
+  proceedButton: {
+    backgroundColor: '#652D27',
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 14,
+    elevation: 2,
+  },
+  proceedText: {
+    fontWeight: '700',
+    fontSize: 14,
+  },
 });

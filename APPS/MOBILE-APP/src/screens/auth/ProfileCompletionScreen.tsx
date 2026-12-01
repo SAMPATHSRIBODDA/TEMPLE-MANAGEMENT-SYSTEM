@@ -5,7 +5,6 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme, Button, TextInput } from 'react-native-paper';
 import { Text } from '../../components/Text';
 import { ms, vs } from '../../utils/responsive';
-import { useAuth } from '../../contexts/AuthContext';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ProfileCompletion'>;
@@ -13,15 +12,13 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'ProfileCompletion'>;
 export const ProfileCompletionScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const { login } = useAuth();
   
   const [dob, setDob] = useState('');
   const [gotra, setGotra] = useState('');
   const [address, setAddress] = useState('');
 
   const handleComplete = () => {
-    // Save profile and then log user in so they proceed to the main app
-    login();
+    navigation.navigate('Login');
   };
 
   return (

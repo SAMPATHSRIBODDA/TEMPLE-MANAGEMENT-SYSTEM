@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useDarshanStore } from '../../store/darshanStore';
 import api from '../../services/api';
 import { useMasterDataStore } from '../../store/masterDataStore';
@@ -7,6 +7,7 @@ import PaymentModal from '../entry/PaymentModal';
 import ReceiptView from '../../printer/ReceiptView';
 import { History, Calendar, Clock, Users, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 const TIME_SLOTS = ['06:00 AM', '08:00 AM', '10:00 AM', '12:00 PM', '04:00 PM', '06:00 PM', '08:00 PM'];
 
@@ -18,19 +19,26 @@ export default function DarshanBooking() {
   const activeDarshanTypes = rawDarshanTypes.filter(t => t.isActive);
   const [selectedType, setSelectedType] = useState<any>(null);
 
-  useEffect(() => {
-    fetch('http://localhost:5000/api/v1/ticket-categories')
-      .then(res => res.json())
-      .then(data => {
+  const fetchDarshanTypes = useCallback(() => {
+    api
+      .get('/ticket-categories')
+      .then((res) => {
+        const data = res.data;
         if (data.success && data.data) {
-          const tickets = data.data.filter((t:any) => t.sectionName === 'Darshan');
+          const tickets = data.data.filter((t: any) => t.sectionName === 'Darshan');
           setRawDarshanTypes(tickets);
-          const active = tickets.filter((t:any) => t.isActive);
-          if (active.length > 0) setSelectedType(active[0]);
+          const active = tickets.filter((t: any) => t.isActive);
+          setSelectedType((prev: any) => prev || (active.length > 0 ? active[0] : null));
         }
       })
       .catch(console.error);
   }, []);
+
+  useEffect(() => {
+    fetchDarshanTypes();
+  }, [fetchDarshanTypes]);
+
+  useRealtimeSync(fetchDarshanTypes, ['pricing']);
 
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [slot, setSlot] = useState<string>(TIME_SLOTS[0]);
@@ -39,22 +47,11 @@ export default function DarshanBooking() {
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<any>(null);
 
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F8' && !isPaymentOpen && !activeReceipt) {
-        e.preventDefault();
-        setIsPaymentOpen(true);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPaymentOpen, activeReceipt]);
-
   const total = (selectedType?.price || 0) * persons;
 
-  const handlePaymentConfirm = async (cashReceived: number) => {
+  const handlePaymentConfirm = async (cashReceived: number, paymentMethod: 'Cash' | 'UPI' | 'Card' = 'Cash') => {
     if (!selectedType) return;
-    const change = cashReceived - total;
+    const change = Math.max(0, cashReceived - total);
     
     const booking = {
       id: `DRSH-${Math.floor(Math.random() * 1000000)}`,
@@ -77,7 +74,7 @@ export default function DarshanBooking() {
       cashReceived,
       change,
       items: [{
-        ticket: { id: selectedType.id, name: `${selectedType.name} (${date} ${slot})`, price: selectedType.price, color: '' },
+        ticket: { id: selectedType._id || selectedType.id, name: `${selectedType.name} (${date} ${slot})`, price: selectedType.price, color: '' },
         quantity: persons
       }]
     };
@@ -88,11 +85,14 @@ export default function DarshanBooking() {
     // Sync to backend
     try {
       await api.post('/transactions', {
-        paymentMethod: 'Cash',
+        paymentMethod,
         totalAmount: total,
         items: [{
           type: 'Ticket',
-          name: `${selectedType.name} - Darshan`,
+          categoryId: selectedType._id,
+          name: selectedType.name,
+          sectionName: 'Darshan',
+          slotTime: slot,
           price: selectedType.price,
           quantity: persons
         }]
@@ -101,6 +101,61 @@ export default function DarshanBooking() {
       console.warn('Backend sync failed (offline mode):', err);
     }
   };
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't intercept if user is typing in date or input
+      if (['INPUT', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+
+      if (!isPaymentOpen && !activeReceipt && selectedType) {
+        // Enter for Instant Cash Print
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          handlePaymentConfirm(total, 'Cash');
+          return;
+        }
+
+        // Shift + Enter for Instant Online/UPI Print
+        if (e.key === 'Enter' && e.shiftKey) {
+          e.preventDefault();
+          handlePaymentConfirm(total, 'UPI');
+          return;
+        }
+
+        // '+' or '=' to increase persons
+        if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          setPersons((p) => p + 1);
+          return;
+        }
+
+        // '-' to decrease persons
+        if (e.key === '-' || e.key === '_') {
+          e.preventDefault();
+          setPersons((p) => Math.max(1, p - 1));
+          return;
+        }
+
+        // 1-9 to select darshan type
+        if (/^[1-9]$/.test(e.key)) {
+          const idx = parseInt(e.key, 10) - 1;
+          if (activeDarshanTypes[idx]) {
+            e.preventDefault();
+            setSelectedType(activeDarshanTypes[idx]);
+          }
+          return;
+        }
+
+        if (e.key === 'F8') {
+          e.preventDefault();
+          setIsPaymentOpen(true);
+          return;
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPaymentOpen, activeReceipt, selectedType, total, activeDarshanTypes]);
 
   return (
     <div className="max-w-4xl mx-auto animate-in fade-in duration-300">
@@ -199,16 +254,31 @@ export default function DarshanBooking() {
             </div>
           </div>
           
-          <div className="w-full md:w-2/3 flex items-center justify-end gap-6">
-            <div className="text-right">
-              <p className="text-gray-500 dark:text-gray-400 text-sm font-medium">Total Amount</p>
-              <p className="text-4xl font-black text-gray-900 dark:text-white">₹{total}</p>
+          <div className="w-full md:w-2/3 flex flex-wrap items-center justify-end gap-3">
+            <div className="text-right mr-2">
+              <p className="text-gray-500 dark:text-gray-400 text-xs font-medium">Total Amount</p>
+              <p className="text-3xl font-black text-[#652D27] dark:text-white">₹{total}</p>
             </div>
+
+            <button
+              onClick={() => handlePaymentConfirm(total, 'Cash')}
+              className="flex items-center px-5 py-3.5 bg-[#652D27] text-white rounded-xl font-bold text-sm hover:bg-[#49332C] shadow-md transition-all active:scale-98 cursor-pointer"
+            >
+              ⚡ Cash Print (Enter)
+            </button>
+
+            <button
+              onClick={() => handlePaymentConfirm(total, 'UPI')}
+              className="flex items-center px-4 py-3 bg-blue-700 text-white rounded-xl font-bold text-xs hover:bg-blue-800 shadow-sm transition-all active:scale-98 cursor-pointer"
+            >
+              📱 UPI Print (Shift+Enter)
+            </button>
+
             <button
               onClick={() => setIsPaymentOpen(true)}
-              className="flex items-center px-8 py-4 bg-orange-600 text-white rounded-xl font-bold text-lg hover:bg-orange-700 shadow-md transition-all"
+              className="flex items-center px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50"
             >
-              Proceed <ArrowRight className="ml-2 h-5 w-5" />
+              Tender (F8)
             </button>
           </div>
         </div>

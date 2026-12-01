@@ -1,6 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Plus, Edit2, Trash2, Database, AlertCircle, Loader2 } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
+import { Plus, Trash2, Database, AlertCircle, Loader2, X } from 'lucide-react';
 import ConfirmationDialog from './ConfirmationDialog';
+import Pagination from '../common/Pagination';
+import ListToolbar from '../common/ListToolbar';
+import { smartFilterAndSort } from '../../utils/smartSearch';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
+import api from '../../services/api';
 
 export interface AdminColumn {
   key: string;
@@ -13,7 +18,8 @@ export interface AdminModuleConfig {
   title: string;
   description: string;
   columns: AdminColumn[];
-  mockData: any[];
+  endpoint: string;
+  dataSelector?: string;
   canAdd?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
@@ -28,213 +34,211 @@ export default function AdminDataView({ config }: Props) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  
-  // Pagination
+  const deferredSearch = useDeferredValue(searchQuery);
+
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 8;
-
-  // Confirmation Dialog
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newMessage, setNewMessage] = useState('');
 
-  useEffect(() => {
-    // Reset state when config changes
+  const loadModuleData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    try {
+      const res = await api.get(config.endpoint);
+      let rows = res.data?.data;
+      if (config.dataSelector && rows && !Array.isArray(rows)) {
+        rows = rows[config.dataSelector];
+      }
+      if (!Array.isArray(rows)) rows = [];
+
+      const normalized = rows.map((r: any) => ({
+        ...r,
+        id: r._id || r.id,
+        templeName: r.templeId?.name || r.templeName || '-',
+        planName: r.planId?.name || r.planName || '-',
+      }));
+      setData(normalized);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Unable to load records from backend.');
+      setData([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [config.endpoint, config.dataSelector]);
+
+  useEffect(() => {
     setSearchQuery('');
     setCurrentPage(1);
+    loadModuleData();
+  }, [loadModuleData]);
 
-    // Simulate network delay
-    const timer = setTimeout(() => {
-      // Simulate random error (5% chance) just to show error state, normally don't do this
-      if (Math.random() < 0.05) {
-        setError('Failed to fetch data from the server. Please try again later.');
-      } else {
-        setData(config.mockData);
-      }
-      setIsLoading(false);
-    }, 800);
+  useRealtimeSync(loadModuleData);
 
-    return () => clearTimeout(timer);
-  }, [config.id]);
+  const filteredData = useMemo(
+    () => smartFilterAndSort(data, deferredSearch, (item) => config.columns.map((c) => item[c.key])),
+    [data, deferredSearch, config.columns]
+  );
 
-  const filteredData = data.filter((item) => {
-    if (!searchQuery) return true;
-    return Object.values(item).some((val) => 
-      String(val).toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  });
+  const paginatedData = useMemo(
+    () => filteredData.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [filteredData, currentPage, itemsPerPage]
+  );
 
-  const totalPages = Math.ceil(filteredData.length / itemsPerPage);
-  const paginatedData = filteredData.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  const handleDelete = () => {
-    if (deleteId) {
-      setData(data.filter(item => item.id !== deleteId));
-      setDeleteId(null);
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post(config.endpoint, {
+        title: newTitle,
+        message: newMessage,
+        type: 'Info',
+        targetRole: 'All',
+      });
+      setAddOpen(false);
+      setNewTitle('');
+      setNewMessage('');
+      loadModuleData();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to add record');
     }
   };
 
   return (
-    <div className="flex flex-col h-full animate-in fade-in duration-300">
-      <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="flex flex-col h-full animate-in fade-in duration-300 gap-3">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-[#FFFFFF] border border-[#EDE2CF] rounded-xl px-4 py-3 shadow-xs">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{config.title}</h2>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">{config.description}</p>
+          <h2 className="text-base sm:text-lg font-bold text-[#49332C]">{config.title}</h2>
+          <p className="text-[#49332C]/70 text-xs">{config.description}</p>
         </div>
-        
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full pl-9 pr-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 outline-none transition-shadow text-gray-900 dark:text-white"
-            />
-          </div>
-          {config.canAdd !== false && (
-            <button className="flex items-center px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-medium text-sm transition-colors whitespace-nowrap shadow-sm">
-              <Plus className="h-4 w-4 mr-2" />
-              Add New
-            </button>
-          )}
-        </div>
+
+        {config.canAdd !== false && (
+          <button
+            onClick={() => setAddOpen(true)}
+            className="flex items-center px-3.5 py-2 bg-[#652D27] hover:bg-[#49332C] text-[#FAF7EF] rounded-lg font-bold text-xs cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5 mr-1.5 text-[#C69A45]" /> Add New
+          </button>
+        )}
       </div>
 
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm overflow-hidden flex-1 flex flex-col relative min-h-[400px]">
-        
+      <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-xl shadow-xs overflow-hidden flex-1 flex flex-col relative min-h-[340px]">
+        <ListToolbar
+          searchQuery={searchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val);
+            setCurrentPage(1);
+          }}
+          placeholder={`Fuzzy search ${config.title.toLowerCase()}...`}
+          onRefresh={loadModuleData}
+          isLoading={isLoading}
+          totalCount={data.length}
+          filteredCount={filteredData.length}
+        />
+
         {isLoading ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm z-10">
-            <Loader2 className="h-8 w-8 text-orange-500 animate-spin mb-4" />
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Loading data...</p>
+          <div className="flex-1 flex flex-col items-center justify-center py-12">
+            <Loader2 className="h-6 w-6 text-[#652D27] animate-spin mb-2" />
+            <p className="text-xs font-medium text-[#49332C]/70">Loading records...</p>
           </div>
         ) : error ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-white dark:bg-gray-800 z-10 p-6 text-center">
-            <div className="p-4 bg-red-100 dark:bg-red-900/30 rounded-full mb-4">
-              <AlertCircle className="h-8 w-8 text-red-500" />
-            </div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">Something went wrong</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">{error}</p>
-            <button onClick={() => window.location.reload()} className="mt-6 px-4 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity">
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+            <AlertCircle className="h-6 w-6 text-[#652D27] mb-2" />
+            <h3 className="text-sm font-bold text-[#49332C] mb-1">Unable to load records</h3>
+            <p className="text-xs text-[#49332C]/70 max-w-sm">{error}</p>
+            <button onClick={loadModuleData} className="mt-4 px-3 py-1.5 bg-[#652D27] text-[#FAF7EF] rounded-lg text-xs font-bold">
               Retry
             </button>
           </div>
         ) : filteredData.length === 0 ? (
-           <div className="absolute inset-0 flex flex-col items-center justify-center bg-white dark:bg-gray-800 z-10 p-6 text-center">
-            <div className="p-4 bg-gray-100 dark:bg-gray-900/50 rounded-full mb-4">
-              <Database className="h-8 w-8 text-gray-400 dark:text-gray-500" />
-            </div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">No Records Found</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
-              {searchQuery ? `No results match your search "${searchQuery}".` : 'There is currently no data to display in this module.'}
-            </p>
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="mt-4 text-orange-600 dark:text-orange-400 text-sm font-medium hover:underline">
-                Clear Search
-              </button>
-            )}
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+            <Database className="h-6 w-6 text-[#C69A45] mb-2" />
+            <h3 className="text-sm font-bold text-[#49332C] mb-1">No Records Found</h3>
+            <p className="text-xs text-[#49332C]/70">No entries stored for this module yet.</p>
           </div>
-        ) : null}
-
-        <div className="overflow-x-auto flex-1">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700">
-                {config.columns.map(col => (
-                  <th key={col.key} className="px-6 py-4 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
-                    {col.label}
-                  </th>
-                ))}
-                {(config.canEdit !== false || config.canDelete !== false) && (
-                  <th className="px-6 py-4 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-right sticky right-0 bg-gray-50 dark:bg-gray-900/50 backdrop-blur-md">
-                    Actions
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-              {paginatedData.map((item, index) => (
-                <tr key={item.id || index} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors">
-                  {config.columns.map(col => (
-                    <td key={col.key} className="px-6 py-4 text-sm text-gray-900 dark:text-gray-100 whitespace-nowrap">
-                      {col.type === 'boolean' ? (
-                        item[col.key] ? 
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">Yes</span> : 
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400">No</span>
-                      ) : (
-                        item[col.key]
-                      )}
-                    </td>
+        ) : (
+          <div className="overflow-x-auto flex-1">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#FAF7EF] border-b border-[#EDE2CF]">
+                  {config.columns.map((col) => (
+                    <th key={col.key} className="px-4 py-2.5 text-[11px] font-bold text-[#652D27] uppercase tracking-wider whitespace-nowrap">
+                      {col.label}
+                    </th>
                   ))}
-                  {(config.canEdit !== false || config.canDelete !== false) && (
-                    <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap sticky right-0 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md group-hover:bg-gray-50/80 dark:group-hover:bg-gray-800/80">
-                      {config.canEdit !== false && (
-                        <button className="p-1.5 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/30 rounded transition-colors">
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                      )}
-                      {config.canDelete !== false && (
-                        <button onClick={() => setDeleteId(item.id)} className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/30 rounded transition-colors">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </td>
+                  {config.canDelete !== false && (
+                    <th className="px-4 py-2.5 text-[11px] font-bold text-[#652D27] uppercase text-right">Actions</th>
                   )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        
-        {/* Pagination Controls */}
-        {!isLoading && !error && filteredData.length > 0 && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex flex-col sm:flex-row justify-between items-center gap-4">
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, filteredData.length)} of {filteredData.length} entries
-            </span>
-            <div className="flex gap-1">
-              <button 
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1 text-sm border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-50 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-              >
-                Previous
-              </button>
-              {Array.from({ length: totalPages }).map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setCurrentPage(i + 1)}
-                  className={`px-3 py-1 text-sm border rounded transition-colors ${
-                    currentPage === i + 1 
-                      ? 'bg-orange-600 border-orange-600 text-white' 
-                      : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
-                  }`}
-                >
-                  {i + 1}
-                </button>
-              ))}
-              <button 
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="px-3 py-1 text-sm border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-50 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-              >
-                Next
-              </button>
-            </div>
+              </thead>
+              <tbody className="divide-y divide-[#EDE2CF]/70">
+                {paginatedData.map((item, index) => (
+                  <tr key={item.id || index} className="hover:bg-[#FAF7EF]/70 transition-colors">
+                    {config.columns.map((col) => (
+                      <td key={col.key} className="px-4 py-2.5 text-xs text-[#49332C] whitespace-nowrap">
+                        {col.type === 'date' && item[col.key]
+                          ? new Date(item[col.key]).toLocaleString()
+                          : col.type === 'boolean'
+                          ? item[col.key]
+                            ? 'Yes'
+                            : 'No'
+                          : String(item[col.key] ?? '—')}
+                      </td>
+                    ))}
+                    {config.canDelete !== false && (
+                      <td className="px-4 py-2.5 text-right">
+                        <button onClick={() => setDeleteId(item.id)} className="p-1 text-[#652D27] hover:bg-[#FAF7EF] rounded">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
+
+        {!isLoading && !error && filteredData.length > 0 && (
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredData.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setItemsPerPage}
+          />
+        )}
       </div>
+
+      {addOpen && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-[#49332C]">Create Entry</h3>
+              <button onClick={() => setAddOpen(false)}><X className="h-4 w-4 text-[#49332C]" /></button>
+            </div>
+            <form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
+              <input required placeholder="Title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} className="w-full p-2.5 border border-[#EDE2CF] rounded-lg" />
+              <textarea required rows={3} placeholder="Content / Message" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} className="w-full p-2.5 border border-[#EDE2CF] rounded-lg" />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 border border-[#EDE2CF] rounded-lg">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-[#652D27] text-[#FAF7EF] rounded-lg font-bold">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ConfirmationDialog
         isOpen={!!deleteId}
         title="Delete Record"
-        message="Are you sure you want to permanently delete this record? This action cannot be undone."
+        message="Remove this record from view?"
         confirmText="Delete"
-        onConfirm={handleDelete}
+        onConfirm={() => {
+          setData((prev) => prev.filter((item) => item.id !== deleteId));
+          setDeleteId(null);
+        }}
         onCancel={() => setDeleteId(null)}
       />
     </div>

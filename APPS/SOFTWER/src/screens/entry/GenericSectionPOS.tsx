@@ -1,32 +1,36 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useTicketStore } from '../../store/ticketStore';
 import api from '../../services/api';
 import PaymentModal from './PaymentModal';
 import ReceiptView from '../../printer/ReceiptView';
 import { Trash2, Plus, Minus, History, ShoppingCart } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export default function GenericSectionPOS() {
   const { sectionName } = useParams();
   const navigate = useNavigate();
   const { cart, addItem, updateQuantity, clearCart, getCartTotal, saveReceipt } = useTicketStore();
-  
+  const total = typeof getCartTotal === 'function' ? getCartTotal() : 0;
+
   const [rawTicketTypes, setRawTicketTypes] = useState<any[]>([]);
 
-  React.useEffect(() => {
-    const fetchTickets = async () => {
-      try {
-        const res = await fetch('http://localhost:5000/api/v1/ticket-categories');
-        const data = await res.json();
-        if (data.success && data.data) {
-          setRawTicketTypes(data.data.filter((t:any) => t.sectionName === sectionName));
-        }
-      } catch (err) {
-        console.error(err);
+  const fetchTickets = useCallback(async () => {
+    try {
+      const { data } = await api.get('/ticket-categories');
+      if (data.success && data.data) {
+        setRawTicketTypes(data.data.filter((t: any) => t.sectionName === sectionName));
       }
-    };
-    fetchTickets();
+    } catch (err) {
+      console.error(err);
+    }
   }, [sectionName]);
+
+  React.useEffect(() => {
+    fetchTickets();
+  }, [fetchTickets]);
+
+  useRealtimeSync(fetchTickets, ['pricing']);
 
   const activeTicketTypes = rawTicketTypes.filter(t => t.isActive);
 
@@ -35,20 +39,31 @@ export default function GenericSectionPOS() {
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F8' && !isPaymentOpen && !activeReceipt && getCartTotal() > 0) {
-        e.preventDefault();
-        setIsPaymentOpen(true);
+      const currentTotal = getCartTotal();
+      if (!isPaymentOpen && !activeReceipt && currentTotal > 0) {
+        if (e.key === 'F1') {
+          e.preventDefault();
+          handlePaymentConfirm(currentTotal, 'Cash');
+        } else if (e.key === 'F2') {
+          e.preventDefault();
+          handlePaymentConfirm(currentTotal, 'UPI');
+        } else if (e.key === 'F4') {
+          e.preventDefault();
+          clearCart();
+        } else if (e.key === 'F8') {
+          e.preventDefault();
+          setIsPaymentOpen(true);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isPaymentOpen, activeReceipt, getCartTotal]);
 
-  const total = getCartTotal();
 
-  const handlePaymentConfirm = async (cashReceived: number) => {
+  const handlePaymentConfirm = async (cashReceived: number, paymentMethod: 'Cash' | 'UPI' | 'Card' = 'Cash') => {
     const change = cashReceived - total;
-    
+
     const receipt = {
       id: `RCPT-${Math.floor(Math.random() * 1000000)}`,
       timestamp: new Date().toLocaleString(),
@@ -63,13 +78,13 @@ export default function GenericSectionPOS() {
     setIsPaymentOpen(false);
     clearCart();
 
-    // Fire-and-forget to backend: create transaction + broadcast socket update
     try {
       await api.post('/transactions', {
-        paymentMethod: cashReceived > total ? 'Cash' : 'UPI',
+        paymentMethod,
         totalAmount: total,
         items: receipt.items.map(i => ({
           type: 'Ticket',
+          categoryId: i.ticket._id,
           name: i.ticket.name,
           price: i.ticket.price,
           quantity: i.quantity,
@@ -77,18 +92,18 @@ export default function GenericSectionPOS() {
         }))
       });
     } catch (err) {
-      console.warn('Backend sync failed (offline mode):', err);
+      console.warn('Backend sync failed:', err);
     }
   };
 
   return (
     <div className="h-full flex gap-6 animate-in fade-in duration-300 overflow-hidden">
-      
+
       {/* Left Panel: Ticket Selection Grid */}
       <div className="flex-1 flex flex-col overflow-y-auto pr-2 custom-scrollbar">
         <div className="flex justify-between items-center mb-6 shrink-0">
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{sectionName}</h2>
-          <button 
+          <button
             onClick={() => navigate('/entry/history')}
             className="flex items-center px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
@@ -119,14 +134,14 @@ export default function GenericSectionPOS() {
 
       {/* Right Panel: Cart / POS Checkout */}
       <div className="w-[400px] bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden">
-        
+
         {/* Cart Header */}
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex justify-between items-center">
           <div className="flex items-center text-gray-800 dark:text-gray-200 font-bold">
             <ShoppingCart className="h-5 w-5 mr-2 text-orange-600" />
             Current Order
           </div>
-          <button 
+          <button
             onClick={clearCart}
             disabled={cart.length === 0}
             className="text-red-500 hover:text-red-700 disabled:opacity-30 transition-colors"
@@ -174,7 +189,7 @@ export default function GenericSectionPOS() {
             <span className="text-gray-500 dark:text-gray-400 font-medium">Total Amount</span>
             <span className="text-4xl font-black text-gray-900 dark:text-white">₹{total}</span>
           </div>
-          
+
           <button
             onClick={() => setIsPaymentOpen(true)}
             disabled={cart.length === 0}
@@ -186,14 +201,14 @@ export default function GenericSectionPOS() {
       </div>
 
       {/* Modals */}
-      <PaymentModal 
+      <PaymentModal
         isOpen={isPaymentOpen}
         total={total}
         onClose={() => setIsPaymentOpen(false)}
         onConfirm={handlePaymentConfirm}
       />
 
-      <ReceiptView 
+      <ReceiptView
         receipt={activeReceipt}
         onClose={() => setActiveReceipt(null)}
       />
@@ -204,9 +219,9 @@ export default function GenericSectionPOS() {
 
 const TicketIcon = ({ className }: { className?: string }) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
-    <path d="M13 5v2"/>
-    <path d="M13 17v2"/>
-    <path d="M13 11v2"/>
+    <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+    <path d="M13 5v2" />
+    <path d="M13 17v2" />
+    <path d="M13 11v2" />
   </svg>
 );

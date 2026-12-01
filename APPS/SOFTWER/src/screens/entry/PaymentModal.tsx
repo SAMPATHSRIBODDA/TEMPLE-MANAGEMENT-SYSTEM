@@ -5,15 +5,17 @@ interface PaymentModalProps {
   isOpen: boolean;
   total: number;
   onClose: () => void;
-  onConfirm: (cashReceived: number) => void;
+  onConfirm: (cashReceived: number, paymentMethod?: 'Cash' | 'UPI' | 'Card') => void;
 }
 
 export default function PaymentModal({ isOpen, total, onClose, onConfirm }: PaymentModalProps) {
   const [cashReceived, setCashReceived] = useState<string>(total.toString());
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'UPI' | 'Card'>('Cash');
 
   useEffect(() => {
     if (isOpen) {
       setCashReceived(total.toString());
+      setPaymentMethod('Cash');
     }
   }, [isOpen, total]);
 
@@ -61,7 +63,7 @@ export default function PaymentModal({ isOpen, total, onClose, onConfirm }: Paym
                 onChange={(e) => setCashReceived(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && isValid) {
-                    onConfirm(cash);
+                    onConfirm(cash, paymentMethod);
                   }
                 }}
                 autoFocus
@@ -77,6 +79,22 @@ export default function PaymentModal({ isOpen, total, onClose, onConfirm }: Paym
                   className="py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-medium rounded-lg text-sm transition-colors border border-gray-200 dark:border-gray-700"
                 >
                   ₹{amt}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center px-2">
+            <span className="text-gray-600 dark:text-gray-400 font-medium">Payment Mode</span>
+            <div className="flex gap-2">
+              {(['Cash', 'UPI', 'Card'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPaymentMethod(m)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold border ${paymentMethod === m ? 'bg-[#652D27] text-[#FAF7EF] border-[#652D27]' : 'bg-[#FAF7EF] text-[#49332C] border-[#EDE2CF]'}`}
+                >
+                  {m}
                 </button>
               ))}
             </div>
@@ -100,9 +118,9 @@ export default function PaymentModal({ isOpen, total, onClose, onConfirm }: Paym
             Cancel
           </button>
           <button
-            onClick={() => onConfirm(cash)}
+            onClick={() => onConfirm(cash, paymentMethod)}
             disabled={!isValid}
-            className="flex-1 py-3 bg-green-600 rounded-xl text-white font-bold hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            className="flex-1 py-3 bg-[#652D27] rounded-xl text-[#FAF7EF] font-bold hover:bg-[#49332C] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
             Generate Receipt
           </button>

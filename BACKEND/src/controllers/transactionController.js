@@ -4,6 +4,9 @@ const Payment = require('../models/Payment');
 const Ticket = require('../models/Ticket');
 const LadduOrder = require('../models/LadduOrder');
 const Donation = require('../models/Donation');
+const PoojaBooking = require('../models/PoojaBooking');
+const FunctionBooking = require('../models/FunctionBooking');
+const User = require('../models/User');
 
 // Helper to broadcast real-time update to all connected clients
 const broadcastUpdate = (req) => {
@@ -31,6 +34,10 @@ exports.createTransaction = async (req, res) => {
     for (const item of items) {
       if (item.type === 'Ticket') {
         const qty = item.quantity || 1;
+        const userRole = (req.user?.role?.name || req.user?.role || '').toLowerCase();
+        const isCounter = ['counter staff', 'counter', 'staff', 'admin', 'accountant'].includes(userRole);
+        const isPendingCash = paymentMethod === 'Cash' && !isCounter;
+
         const ticket = new Ticket({
           templeId,
           ticketNumber: `TKT-${Date.now()}-${Math.random().toString(36).substr(2,4)}`,
@@ -38,10 +45,11 @@ exports.createTransaction = async (req, res) => {
           sectionName: item.sectionName || (item.name?.includes('Darshan') ? 'Darshan' : 'Entry Tickets'),
           price: item.price,
           adultCount: qty, // Single QR for all persons
-          validForDate: new Date(),
+          validForDate: item.date ? new Date(item.date) : new Date(),
           qrCode: `QR-${Math.random().toString(36).substr(2,9)}`,
-          issuedBy: req.user._id,
-          status: 'issued'
+          issuedTo: req.user?._id,
+          issuedBy: isCounter ? req.user._id : undefined,
+          status: isPendingCash ? 'pending_cash' : 'issued'
         });
         await ticket.save({ session });
         receipt.items.push({ itemType: 'Ticket', referenceId: ticket._id, price: item.price, quantity: qty, categoryName: ticket.sectionName, description: ticket.ticketType });
@@ -73,12 +81,42 @@ exports.createTransaction = async (req, res) => {
 
     await receipt.save({ session });
 
+    // Link transaction to current active Shift & update session revenue counters
+    const Shift = require('../models/Shift');
+    const activeShift = await Shift.findOne({ userId: req.user._id, status: 'Open' }).session(session);
+    if (activeShift) {
+      if (paymentMethod === 'Cash') {
+        activeShift.systemCashSales = (activeShift.systemCashSales || 0) + Number(totalAmount || 0);
+      } else {
+        activeShift.systemOnlineSales = (activeShift.systemOnlineSales || 0) + Number(totalAmount || 0);
+      }
+      const breakdown = activeShift.categoryBreakdown || {};
+      for (const item of items) {
+        const cat = item.sectionName || item.categoryName || item.type || 'General Tickets';
+        if (!breakdown[cat]) breakdown[cat] = { cash: 0, online: 0, count: 0 };
+        breakdown[cat].count = (breakdown[cat].count || 0) + (Number(item.quantity) || 1);
+        const itemTotal = (Number(item.price) || 0) * (Number(item.quantity) || 1);
+        if (paymentMethod === 'Cash') {
+          breakdown[cat].cash = (breakdown[cat].cash || 0) + itemTotal;
+        } else {
+          breakdown[cat].online = (breakdown[cat].online || 0) + itemTotal;
+        }
+      }
+      activeShift.categoryBreakdown = breakdown;
+      activeShift.markModified('categoryBreakdown');
+      await activeShift.save({ session });
+    }
+
+    const userRole = (req.user?.role?.name || req.user?.role || '').toLowerCase();
+    const isCounter = ['counter staff', 'counter', 'staff', 'admin', 'accountant'].includes(userRole);
+    const isPendingCash = paymentMethod === 'Cash' && !isCounter;
+
     const payment = new Payment({
       templeId,
       receiptId: receipt._id,
       amount: totalAmount,
       method: paymentMethod,
-      status: 'captured'
+      status: isPendingCash ? 'created' : 'captured'
     });
     await payment.save({ session });
 
@@ -103,6 +141,30 @@ exports.getTransactions = async (req, res) => {
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
     const matchStage = { templeId: req.user.templeId };
+
+    // STRICT COUNTER ROLE ISOLATION:
+    // Once a counter shift is closed, counter staff cannot see historical tickets.
+    // They can only see transactions issued during their currently OPEN active shift.
+    const userRole = (req.user?.role?.name || req.user?.role || '').toLowerCase();
+    const isCounterRole = ['counter', 'counter staff', 'staff'].includes(userRole);
+
+    if (isCounterRole) {
+      const Shift = require('../models/Shift');
+      const activeShift = await Shift.findOne({ userId: req.user._id, status: 'Open' });
+      if (!activeShift) {
+        return res.json({
+          success: true,
+          data: [],
+          total: 0,
+          isShiftClosed: true,
+          message: 'Counter shift is closed. Historical receipts are sealed and accessible only to Temple Admin & Accountant.',
+          sectionTotals: { cash: 0, online: 0, total: 0, ticketCount: 0 },
+        });
+      }
+      // Counter only sees tickets from their active open shift
+      matchStage.createdAt = { $gte: activeShift.startTime };
+      matchStage.issuedBy = req.user._id;
+    }
     
     // Dynamic Section filtering
     if (section && section !== 'All') {
@@ -250,10 +312,51 @@ exports.getReport = async (req, res) => {
 // GET /api/v1/transactions/tickets — fetch tickets for wallet
 exports.getTickets = async (req, res) => {
   try {
-    const tickets = await Ticket.find().sort({ createdAt: -1 }).limit(50);
-    res.json({ success: true, data: tickets });
+    const isDevotee = (req.user?.role?.name || req.user?.role || '').toLowerCase() === 'devotee';
+    const filter = isDevotee && req.user?._id ? { issuedTo: req.user._id } : {};
+    const tickets = await Ticket.find(filter).sort({ createdAt: -1 }).limit(50).lean();
+    const mapped = tickets.map((t) => {
+      const isPendingCash = t.status === 'pending_cash';
+      return {
+        ...t,
+        isPendingCash,
+        qrCode: isPendingCash ? null : t.qrCode,
+      };
+    });
+    res.json({ success: true, data: mapped });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/v1/transactions/tickets/:id/confirm-cash — Confirm cash payment at counter
+exports.confirmCashTicketPayment = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const ticket = await Ticket.findById(id);
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: 'Ticket not found' });
+    }
+    if (ticket.status !== 'pending_cash') {
+      return res.status(400).json({ success: false, message: 'Ticket is already confirmed or processed' });
+    }
+
+    ticket.status = 'issued';
+    ticket.issuedBy = req.user?._id || ticket.issuedBy;
+    await ticket.save();
+
+    await Payment.updateMany(
+      { referenceId: ticket._id, method: 'Cash' },
+      { $set: { status: 'captured' } }
+    );
+
+    return res.json({
+      success: true,
+      message: 'Cash payment confirmed and ticket issued successfully',
+      data: ticket,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
@@ -402,3 +505,797 @@ exports.getAppTransactions = async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 };
+
+// POST /api/v1/transactions/:id/refund — Refund / cancel a transaction receipt
+exports.refundTransaction = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason = 'Refund requested by devotee' } = req.body;
+
+    const receipt = await Receipt.findById(id);
+    if (!receipt) {
+      return res.status(404).json({ success: false, message: 'Receipt / transaction not found' });
+    }
+
+    receipt.status = 'cancelled';
+    receipt.cancelledAt = new Date();
+    receipt.cancelReason = reason;
+    await receipt.save();
+
+    await Payment.updateMany(
+      { receiptId: receipt._id },
+      { $set: { status: 'refunded' } }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Transaction refunded / cancelled successfully',
+      data: receipt,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+// =========================================================================
+// MASTER UNIFIED REVENUE & TRANSACTIONS AUDIT CONTROLLER
+// Covering: Tickets, Poojas, Donations, Hall Bookings, Counter & Mobile App
+// =========================================================================
+
+// GET /api/v1/transactions/unified
+exports.getUnifiedTransactions = async (req, res) => {
+  try {
+    const templeId = req.user?.templeId || (await require('../models/Temple').findOne().select('_id'))?._id;
+    if (!templeId) {
+      return res.status(400).json({ success: false, message: 'Temple context required' });
+    }
+
+    const {
+      page = 1,
+      limit = 25,
+      category = 'All', // 'All' | 'Tickets' | 'Poojas' | 'Donations' | 'Halls'
+      channel = 'All', // 'All' | 'Counter' | 'Mobile App'
+      paymentMode = 'All', // 'All' | 'Cash' | 'Online' | 'UPI' | 'Card'
+      cashStatus = 'All', // 'All' | 'Received' | 'Pending'
+      period = 'today', // 'today' | 'yesterday' | 'week' | 'month' | 'custom'
+      startDate,
+      endDate,
+      search = '',
+    } = req.query;
+
+    // Date range calculation
+    let dateFilter = {};
+    const now = new Date();
+
+    if (period === 'today') {
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(now);
+      end.setHours(23, 59, 59, 999);
+      dateFilter = { $gte: start, $lte: end };
+    } else if (period === 'yesterday') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 1);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(now);
+      end.setDate(end.getDate() - 1);
+      end.setHours(23, 59, 59, 999);
+      dateFilter = { $gte: start, $lte: end };
+    } else if (period === 'week') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 7);
+      start.setHours(0, 0, 0, 0);
+      dateFilter = { $gte: start, $lte: now };
+    } else if (period === 'month') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      dateFilter = { $gte: start, $lte: now };
+    } else if (period === 'custom' && startDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      const end = endDate ? new Date(endDate) : new Date(now);
+      end.setHours(23, 59, 59, 999);
+      dateFilter = { $gte: start, $lte: end };
+    }
+
+    // Normalized items collection
+    const unifiedList = [];
+
+    // 1. POOJAS & SEVAS
+    if (category === 'All' || category === 'Poojas') {
+      const pFilter = { templeId };
+      if (Object.keys(dateFilter).length > 0) pFilter.createdAt = dateFilter;
+
+      const poojas = await PoojaBooking.find(pFilter)
+        .populate('devoteeId', 'firstName lastName phone email')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      poojas.forEach((p) => {
+        const isCash = (p.paymentMode || '').toLowerCase().includes('cash');
+        const isPending =
+          p.paymentStatus === 'pending_counter_payment' ||
+          p.bookingStatus === 'pending_cash' ||
+          p.paymentStatus === 'failed';
+        const isCounter = Boolean(p.bookedByStaffId || (isCash && !p.devoteeId));
+
+        unifiedList.push({
+          id: String(p._id),
+          transactionId: p.uniqueBookingCode || `PJ-${String(p._id).slice(-6).toUpperCase()}`,
+          date: p.createdAt || p.startDate,
+          category: 'Poojas',
+          categoryBadge: '🙏 Sacred Poojas',
+          itemTitle: p.poojaName || 'Daily Seva Pooja',
+          channel: isCounter ? 'Counter' : 'Mobile App',
+          customerName: p.devoteeName || p.devoteeId?.firstName || 'Devotee',
+          customerPhone: p.devoteePhone || p.devoteeId?.phone || '—',
+          counterStaffName: p.bookedByStaffName || (isCounter ? 'Counter Terminal #1' : 'Mobile Devotee'),
+          counterNotes: p.sankalpamNames?.join(', ') || p.notes || '',
+          totalAmount: Number(p.amount) || 0,
+          isHallBooking: false,
+          hallAdvancePaid: 0,
+          hallBalanceDue: 0,
+          paymentMode: p.paymentMode || (isCash ? 'Cash' : 'Online'),
+          paymentStatus: isPending ? 'Pending Cash' : 'Received',
+          isCash,
+          cashReceived: !isPending,
+          rawId: String(p._id),
+          rawModel: 'PoojaBooking',
+          additionalMeta: {
+            deityName: p.deityName,
+            timing: p.timing,
+            gotra: p.devoteeGotra,
+            persons: p.maxAllowedPersons,
+          },
+        });
+      });
+    }
+
+    // 2. FUNCTION / KALYANA MANDAPAM HALL BOOKINGS
+    if (category === 'All' || category === 'Halls') {
+      const hFilter = { templeId };
+      if (Object.keys(dateFilter).length > 0) hFilter.createdAt = dateFilter;
+
+      const halls = await FunctionBooking.find(hFilter)
+        .populate('devoteeId', 'firstName lastName phone email')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      halls.forEach((h) => {
+        const isCash = (h.paymentMode || '').toLowerCase().includes('cash');
+        const isFullyPaid = h.paymentStatus === 'fully_paid' || h.balanceDue === 0;
+        const isPendingCash = h.paymentStatus === 'pending_cash' || h.paymentStatus === 'pending';
+        const isCounter = Boolean(h.advancePayment?.collectedById || h.balancePayment?.collectedById);
+
+        unifiedList.push({
+          id: String(h._id),
+          transactionId: h.bookingNumber || `HAL-${String(h._id).slice(-6).toUpperCase()}`,
+          date: h.createdAt || h.startDate,
+          category: 'Halls',
+          categoryBadge: '🏛️ Hall Bookings',
+          itemTitle: `${h.venueName || 'Function Hall'} (${h.eventType || 'Ceremony'})`,
+          channel: isCounter ? 'Counter' : 'Mobile App',
+          customerName: h.devoteeName || h.devoteeId?.firstName || 'Host / Devotee',
+          customerPhone: h.devoteePhone || h.devoteeId?.phone || '—',
+          counterStaffName: h.advancePayment?.collectedByName || (isCounter ? 'Office Desk' : 'Mobile Devotee'),
+          counterNotes: h.eventTitle || h.primaryPersons || '',
+          totalAmount: Number(h.totalAmount) || 0,
+          isHallBooking: true,
+          hallAdvancePaid: Number(h.advancePaid) || 0,
+          hallBalanceDue: Number(h.balanceDue) || 0,
+          paymentMode: h.paymentMode || 'Online',
+          paymentStatus: isPendingCash ? 'Pending Cash' : isFullyPaid ? 'Fully Paid' : 'Advance Paid',
+          isCash,
+          cashReceived: isFullyPaid || (h.advancePaid > 0 && !isPendingCash),
+          rawId: String(h._id),
+          rawModel: 'FunctionBooking',
+          additionalMeta: {
+            venueName: h.venueName,
+            eventType: h.eventType,
+            dates: `${new Date(h.startDate).toLocaleDateString()} - ${new Date(h.endDate).toLocaleDateString()}`,
+            guests: h.guestCount,
+          },
+        });
+      });
+    }
+
+    // 3. DARSHAN & ENTRY TICKETS
+    if (category === 'All' || category === 'Tickets') {
+      const tFilter = { templeId };
+      if (Object.keys(dateFilter).length > 0) tFilter.createdAt = dateFilter;
+
+      const tickets = await Ticket.find(tFilter)
+        .populate('issuedBy', 'firstName lastName role')
+        .populate('issuedTo', 'firstName lastName phone')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      tickets.forEach((t) => {
+        const isCounter = Boolean(t.issuedBy);
+        const isPending = t.status === 'pending_cash';
+        const totalPersons = (t.adultCount || 1) + (t.childCount || 0);
+
+        unifiedList.push({
+          id: String(t._id),
+          transactionId: t.ticketNumber || `TKT-${String(t._id).slice(-6).toUpperCase()}`,
+          date: t.createdAt,
+          category: 'Tickets',
+          categoryBadge: '🎟️ Darshan Tickets',
+          itemTitle: `${t.ticketType || 'Darshan Ticket'} (${totalPersons} Persons)`,
+          channel: isCounter ? 'Counter' : 'Mobile App',
+          customerName: t.issuedTo?.firstName ? `${t.issuedTo.firstName} ${t.issuedTo.lastName || ''}`.trim() : 'Walk-in Devotee',
+          customerPhone: t.issuedTo?.phone || '—',
+          counterStaffName: t.issuedBy?.firstName ? `${t.issuedBy.firstName} (${t.issuedBy.role || 'Staff'})` : 'Mobile Devotee',
+          counterNotes: t.sectionName || '',
+          totalAmount: Number(t.price) || 0,
+          isHallBooking: false,
+          hallAdvancePaid: 0,
+          hallBalanceDue: 0,
+          paymentMode: isPending ? 'Cash' : isCounter ? 'Cash' : 'Online',
+          paymentStatus: isPending ? 'Pending Cash' : 'Received',
+          isCash: isPending || isCounter,
+          cashReceived: !isPending,
+          rawId: String(t._id),
+          rawModel: 'Ticket',
+          additionalMeta: {
+            sectionName: t.sectionName,
+            validForDate: t.validForDate,
+            persons: totalPersons,
+          },
+        });
+      });
+    }
+
+    // 4. DONATIONS & HUNDI
+    if (category === 'All' || category === 'Donations') {
+      const dFilter = { templeId };
+      if (Object.keys(dateFilter).length > 0) dFilter.createdAt = dateFilter;
+
+      const donations = await Donation.find(dFilter)
+        .sort({ createdAt: -1 })
+        .lean();
+
+      donations.forEach((d) => {
+        const isCounter = d.source !== 'Mobile App';
+        const isCash = (d.paymentMethod || '').toLowerCase().includes('cash');
+
+        unifiedList.push({
+          id: String(d._id),
+          transactionId: d.receiptNumber || `DON-${String(d._id).slice(-6).toUpperCase()}`,
+          date: d.createdAt,
+          category: 'Donations',
+          categoryBadge: '🪙 Hundi & Donations',
+          itemTitle: d.donationCategory || 'Temple Hundi & Seva Contribution',
+          channel: isCounter ? 'Counter' : 'Mobile App',
+          customerName: d.donorName || 'Anonymous Donor',
+          customerPhone: d.donorPhone || '—',
+          counterStaffName: d.collectedBy?.name || (isCounter ? 'Counter Desk' : 'Mobile Devotee'),
+          counterNotes: d.sankalpam || d.panNumber ? `PAN: ${d.panNumber || ''}` : '',
+          totalAmount: Number(d.amount) || 0,
+          isHallBooking: false,
+          hallAdvancePaid: 0,
+          hallBalanceDue: 0,
+          paymentMode: d.paymentMethod || (isCash ? 'Cash' : 'Online'),
+          paymentStatus: 'Received',
+          isCash,
+          cashReceived: true,
+          rawId: String(d._id),
+          rawModel: 'Donation',
+          additionalMeta: {
+            taxExempt: d.taxExempt,
+            gotra: d.gotra,
+            sankalpam: d.sankalpam,
+          },
+        });
+      });
+    }
+
+    // In-memory Filtering
+    let filtered = unifiedList;
+
+    // Filter: Channel
+    if (channel !== 'All') {
+      filtered = filtered.filter((item) => item.channel.toLowerCase() === channel.toLowerCase());
+    }
+
+    // Filter: Payment Mode
+    if (paymentMode !== 'All') {
+      if (paymentMode.toLowerCase() === 'cash') {
+        filtered = filtered.filter((item) => item.isCash);
+      } else if (paymentMode.toLowerCase() === 'online') {
+        filtered = filtered.filter((item) => !item.isCash);
+      } else {
+        filtered = filtered.filter((item) =>
+          item.paymentMode.toLowerCase().includes(paymentMode.toLowerCase())
+        );
+      }
+    }
+
+    // Filter: Cash Status
+    if (cashStatus !== 'All') {
+      if (cashStatus.toLowerCase() === 'received') {
+        filtered = filtered.filter((item) => item.cashReceived);
+      } else if (cashStatus.toLowerCase() === 'pending') {
+        filtered = filtered.filter((item) => !item.cashReceived || item.hallBalanceDue > 0);
+      }
+    }
+
+    // Filter: Search Keyword
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter((item) => {
+        return (
+          item.transactionId.toLowerCase().includes(q) ||
+          item.customerName.toLowerCase().includes(q) ||
+          item.customerPhone.toLowerCase().includes(q) ||
+          item.itemTitle.toLowerCase().includes(q) ||
+          item.counterStaffName.toLowerCase().includes(q)
+        );
+      });
+    }
+
+    // Sort by Date Descending
+    filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    // Calculate Master Financial KPI Summary
+    let totalRevenue = 0;
+    let totalCash = 0;
+    let totalOnline = 0;
+    let pendingCash = 0;
+
+    const categoryTotals = {
+      Tickets: { total: 0, cash: 0, online: 0, count: 0 },
+      Poojas: { total: 0, cash: 0, online: 0, count: 0 },
+      Donations: { total: 0, cash: 0, online: 0, count: 0 },
+      Halls: { total: 0, advance: 0, balance: 0, cash: 0, online: 0, count: 0 },
+    };
+
+    const channelTotals = {
+      Counter: { total: 0, cash: 0, online: 0, count: 0 },
+      'Mobile App': { total: 0, cash: 0, online: 0, count: 0 },
+    };
+
+    filtered.forEach((item) => {
+      const amt = Number(item.totalAmount) || 0;
+      totalRevenue += amt;
+
+      if (item.isCash) {
+        if (item.cashReceived) totalCash += amt;
+        else pendingCash += amt;
+      } else {
+        totalOnline += amt;
+      }
+
+      // Hall balance due adds to pending
+      if (item.isHallBooking && item.hallBalanceDue > 0) {
+        pendingCash += item.hallBalanceDue;
+      }
+
+      // Category breakup
+      const catKey = item.category;
+      if (categoryTotals[catKey]) {
+        categoryTotals[catKey].total += amt;
+        categoryTotals[catKey].count += 1;
+        if (item.isCash && item.cashReceived) categoryTotals[catKey].cash += amt;
+        else if (!item.isCash) categoryTotals[catKey].online += amt;
+
+        if (item.isHallBooking) {
+          categoryTotals.Halls.advance += item.hallAdvancePaid || 0;
+          categoryTotals.Halls.balance += item.hallBalanceDue || 0;
+        }
+      }
+
+      // Channel breakup
+      const chKey = item.channel === 'Counter' ? 'Counter' : 'Mobile App';
+      channelTotals[chKey].total += amt;
+      channelTotals[chKey].count += 1;
+      if (item.isCash && item.cashReceived) channelTotals[chKey].cash += amt;
+      else if (!item.isCash) channelTotals[chKey].online += amt;
+    });
+
+    // Pagination
+    const pageNum = parseInt(String(page)) || 1;
+    const limitNum = parseInt(String(limit)) || 25;
+    const startIndex = (pageNum - 1) * limitNum;
+    const paginatedRows = filtered.slice(startIndex, startIndex + limitNum);
+
+    return res.status(200).json({
+      success: true,
+      total: filtered.length,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(filtered.length / limitNum),
+      data: paginatedRows,
+      summary: {
+        totalRevenue,
+        totalCash,
+        totalOnline,
+        pendingCash,
+        categoryTotals,
+        channelTotals,
+      },
+    });
+  } catch (error) {
+    console.error('Unified Transactions Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error', error: error.message });
+  }
+};
+
+// POST /api/v1/transactions/confirm-cash-payment — Mark cash received for Pooja, Ticket, or Hall
+exports.confirmUnifiedCashPayment = async (req, res) => {
+  try {
+    const { rawModel, rawId, notes = '' } = req.body;
+    if (!rawModel || !rawId) {
+      return res.status(400).json({ success: false, message: 'rawModel and rawId required' });
+    }
+
+    const staffName = `${req.user?.firstName || 'Staff'} ${req.user?.lastName || ''}`.trim();
+
+    if (rawModel === 'PoojaBooking') {
+      const pooja = await PoojaBooking.findById(rawId);
+      if (!pooja) return res.status(404).json({ success: false, message: 'Pooja booking not found' });
+
+      pooja.paymentStatus = 'completed';
+      pooja.bookingStatus = 'confirmed';
+      pooja.bookedByStaffId = req.user?._id;
+      pooja.bookedByStaffName = staffName;
+      await pooja.save();
+
+      broadcastUpdate(req);
+      return res.status(200).json({
+        success: true,
+        message: `Cash payment of ₹${pooja.amount} received & Pooja pass confirmed!`,
+        data: pooja,
+      });
+    }
+
+    if (rawModel === 'FunctionBooking') {
+      const hall = await FunctionBooking.findById(rawId);
+      if (!hall) return res.status(404).json({ success: false, message: 'Hall booking not found' });
+
+      const collectedAmount = hall.balanceDue > 0 ? hall.balanceDue : hall.totalAmount;
+      hall.balanceDue = 0;
+      hall.paymentStatus = 'fully_paid';
+      hall.bookingStatus = 'confirmed';
+      hall.balancePayment = {
+        amount: collectedAmount,
+        mode: 'Cash',
+        transactionId: `CASH-${Date.now()}`,
+        paidAt: new Date(),
+        collectedByName: staffName,
+        collectedById: req.user?._id,
+        notes: notes || 'Counter cash settlement verified by accountant/staff',
+      };
+      await hall.save();
+
+      broadcastUpdate(req);
+      return res.status(200).json({
+        success: true,
+        message: `Cash collection of ₹${collectedAmount} recorded & Hall booking marked Fully Paid!`,
+        data: hall,
+      });
+    }
+
+    if (rawModel === 'Ticket') {
+      const ticket = await Ticket.findById(rawId);
+      if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found' });
+
+      ticket.status = 'issued';
+      ticket.issuedBy = req.user?._id;
+      await ticket.save();
+
+      await Payment.updateMany(
+        { referenceId: ticket._id, method: 'Cash' },
+        { $set: { status: 'captured' } }
+      );
+
+      broadcastUpdate(req);
+      return res.status(200).json({
+        success: true,
+        message: `Cash payment received and Darshan ticket activated!`,
+        data: ticket,
+      });
+    }
+
+    return res.status(400).json({ success: false, message: 'Unsupported rawModel type' });
+  } catch (error) {
+    console.error('Confirm Cash Payment Error:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// REFUNDS & CANCELLATIONS MANAGEMENT CONTROLLER
+// Covering: Tickets, Poojas, Donations, Hall Bookings, Receipts
+// =========================================================================
+
+// GET /api/v1/transactions/refunds
+exports.getRefunds = async (req, res) => {
+  try {
+    const templeId = req.user?.templeId || (await require('../models/Temple').findOne().select('_id'))?._id;
+    if (!templeId) {
+      return res.status(400).json({ success: false, message: 'Temple context required' });
+    }
+
+    const { category = 'All', status = 'All', search = '' } = req.query;
+
+    const [poojas, halls, tickets, receipts] = await Promise.all([
+      PoojaBooking.find({
+        templeId,
+        $or: [
+          { bookingStatus: 'cancelled' },
+          { paymentStatus: 'refunded' },
+          { refundStatus: { $in: ['pending', 'settled'] } },
+        ],
+      }).sort({ updatedAt: -1 }).lean(),
+
+      FunctionBooking.find({
+        templeId,
+        $or: [
+          { bookingStatus: 'cancelled' },
+          { paymentStatus: 'refunded' },
+          { refundStatus: { $in: ['pending', 'settled'] } },
+        ],
+      }).sort({ updatedAt: -1 }).lean(),
+
+      Ticket.find({
+        templeId,
+        $or: [
+          { status: 'cancelled' },
+          { refundStatus: { $in: ['pending', 'settled'] } },
+        ],
+      }).populate('categoryId').sort({ updatedAt: -1 }).lean(),
+
+      Receipt.find({
+        templeId,
+        $or: [
+          { status: 'cancelled' },
+          { status: 'refunded' },
+        ],
+      }).sort({ updatedAt: -1 }).lean(),
+    ]);
+
+    let unifiedRefunds = [];
+
+    // Map Poojas
+    poojas.forEach((p) => {
+      unifiedRefunds.push({
+        id: String(p._id),
+        rawId: String(p._id),
+        rawModel: 'PoojaBooking',
+        bookingRef: p.bookingReference || `PB-${String(p._id).slice(-6).toUpperCase()}`,
+        category: 'Poojas',
+        serviceName: p.poojaName || 'Sacred Pooja / Archana',
+        customerName: p.devoteeName || 'Devotee',
+        customerPhone: p.devoteePhone || '-',
+        originalAmount: Number(p.amount || 0),
+        originalPaymentMode: p.paymentMode || 'Online',
+        requestedDate: p.updatedAt || p.createdAt,
+        reason: p.cancellationReason || p.notes || 'Devotee requested cancellation',
+        refundStatus: p.refundStatus || (p.paymentStatus === 'refunded' ? 'settled' : 'pending'),
+        refundAmount: Number(p.refundAmount || p.amount || 0),
+        refundDate: p.refundSettledAt || (p.paymentStatus === 'refunded' ? p.updatedAt : null),
+        settledBy: p.refundSettledBy || '-',
+        refundMode: p.refundMode || '-',
+        refundRef: p.refundRef || '-',
+        notes: p.refundNotes || '',
+      });
+    });
+
+    // Map Halls
+    halls.forEach((h) => {
+      unifiedRefunds.push({
+        id: String(h._id),
+        rawId: String(h._id),
+        rawModel: 'FunctionBooking',
+        bookingRef: h.bookingReference || `FB-${String(h._id).slice(-6).toUpperCase()}`,
+        category: 'Halls',
+        serviceName: h.hallName || 'Mandapam / Function Hall',
+        customerName: h.customerName || 'Devotee',
+        customerPhone: h.customerPhone || '-',
+        originalAmount: Number(h.advancePaid || h.totalAmount || 0),
+        originalPaymentMode: h.advancePayment?.mode || h.paymentMode || 'Online',
+        requestedDate: h.updatedAt || h.createdAt,
+        reason: h.cancellationReason || 'Hall reservation cancelled',
+        refundStatus: h.refundStatus || (h.paymentStatus === 'refunded' ? 'settled' : 'pending'),
+        refundAmount: Number(h.refundAmount || h.advancePaid || h.totalAmount || 0),
+        refundDate: h.refundSettledAt || (h.paymentStatus === 'refunded' ? h.updatedAt : null),
+        settledBy: h.refundSettledBy || '-',
+        refundMode: h.refundMode || '-',
+        refundRef: h.refundRef || '-',
+        notes: h.refundNotes || '',
+      });
+    });
+
+    // Map Tickets
+    tickets.forEach((t) => {
+      unifiedRefunds.push({
+        id: String(t._id),
+        rawId: String(t._id),
+        rawModel: 'Ticket',
+        bookingRef: t.ticketNumber || `TKT-${String(t._id).slice(-6).toUpperCase()}`,
+        category: 'Tickets',
+        serviceName: t.categoryId?.name || 'Darshan / Entry Ticket',
+        customerName: t.devoteeDetails?.name || 'Devotee',
+        customerPhone: t.devoteeDetails?.phone || '-',
+        originalAmount: Number(t.totalAmount || 0),
+        originalPaymentMode: t.paymentMethod || 'Online',
+        requestedDate: t.updatedAt || t.createdAt,
+        reason: t.cancellationReason || 'Ticket slot cancelled',
+        refundStatus: t.refundStatus || (t.status === 'cancelled' ? 'settled' : 'pending'),
+        refundAmount: Number(t.refundAmount || t.totalAmount || 0),
+        refundDate: t.refundSettledAt || (t.status === 'cancelled' ? t.updatedAt : null),
+        settledBy: t.refundSettledBy || '-',
+        refundMode: t.refundMode || '-',
+        refundRef: t.refundRef || '-',
+        notes: t.refundNotes || '',
+      });
+    });
+
+    // Map Receipts
+    receipts.forEach((r) => {
+      unifiedRefunds.push({
+        id: String(r._id),
+        rawId: String(r._id),
+        rawModel: 'Receipt',
+        bookingRef: r.receiptNumber || `RCP-${String(r._id).slice(-6).toUpperCase()}`,
+        category: 'Tickets',
+        serviceName: 'Counter POS Receipt',
+        customerName: r.devoteeName || 'Devotee',
+        customerPhone: r.devoteePhone || '-',
+        originalAmount: Number(r.totalAmount || 0),
+        originalPaymentMode: r.paymentMode || 'Cash',
+        requestedDate: r.cancelledAt || r.updatedAt,
+        reason: r.cancelReason || 'Receipt cancelled by counter staff',
+        refundStatus: 'settled',
+        refundAmount: Number(r.totalAmount || 0),
+        refundDate: r.cancelledAt || r.updatedAt,
+        settledBy: r.cancelledBy || 'Staff',
+        refundMode: r.paymentMode || 'Cash',
+        refundRef: r.receiptNumber,
+        notes: r.cancelReason || '',
+      });
+    });
+
+    // Filter by category
+    if (category !== 'All') {
+      unifiedRefunds = unifiedRefunds.filter((r) => r.category.toLowerCase() === category.toLowerCase());
+    }
+
+    // Filter by status
+    if (status !== 'All') {
+      unifiedRefunds = unifiedRefunds.filter((r) => r.refundStatus.toLowerCase() === status.toLowerCase());
+    }
+
+    // Filter by search
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      unifiedRefunds = unifiedRefunds.filter((r) =>
+        r.bookingRef.toLowerCase().includes(q) ||
+        r.customerName.toLowerCase().includes(q) ||
+        r.customerPhone.toLowerCase().includes(q) ||
+        r.serviceName.toLowerCase().includes(q)
+      );
+    }
+
+    // Sort by requestedDate descending
+    unifiedRefunds.sort((a, b) => new Date(b.requestedDate).getTime() - new Date(a.requestedDate).getTime());
+
+    // Stats
+    const totalCount = unifiedRefunds.length;
+    const pendingCount = unifiedRefunds.filter((r) => r.refundStatus === 'pending').length;
+    const settledCount = unifiedRefunds.filter((r) => r.refundStatus === 'settled').length;
+    const totalRefundedAmount = unifiedRefunds
+      .filter((r) => r.refundStatus === 'settled')
+      .reduce((sum, r) => sum + r.refundAmount, 0);
+
+    return res.status(200).json({
+      success: true,
+      data: unifiedRefunds,
+      stats: {
+        totalCount,
+        pendingCount,
+        settledCount,
+        totalRefundedAmount,
+      },
+    });
+  } catch (error) {
+    console.error('Get Refunds Error:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/v1/transactions/settle-refund
+exports.settleRefund = async (req, res) => {
+  try {
+    const { rawModel, rawId, refundAmount, refundMode = 'Cash', refundRef = '', notes = '' } = req.body;
+    if (!rawModel || !rawId) {
+      return res.status(400).json({ success: false, message: 'rawModel and rawId required' });
+    }
+
+    const staffName = `${req.user?.firstName || 'Staff'} ${req.user?.lastName || ''}`.trim();
+    const settlementDate = new Date();
+    const settledAmt = Number(refundAmount) || 0;
+    const refNum = refundRef || `RFD-${Date.now()}`;
+
+    if (rawModel === 'PoojaBooking') {
+      const pooja = await PoojaBooking.findById(rawId);
+      if (!pooja) return res.status(404).json({ success: false, message: 'Pooja booking not found' });
+
+      pooja.paymentStatus = 'refunded';
+      pooja.bookingStatus = 'cancelled';
+      pooja.refundStatus = 'settled';
+      pooja.refundAmount = settledAmt || pooja.amount;
+      pooja.refundSettledAt = settlementDate;
+      pooja.refundSettledBy = staffName;
+      pooja.refundMode = refundMode;
+      pooja.refundRef = refNum;
+      pooja.refundNotes = notes;
+      await pooja.save();
+
+      broadcastUpdate(req);
+      return res.status(200).json({
+        success: true,
+        message: `Refund of ₹${pooja.refundAmount} successfully settled for ${pooja.devoteeName} via ${refundMode}!`,
+        data: pooja,
+      });
+    }
+
+    if (rawModel === 'FunctionBooking') {
+      const hall = await FunctionBooking.findById(rawId);
+      if (!hall) return res.status(404).json({ success: false, message: 'Hall booking not found' });
+
+      hall.paymentStatus = 'refunded';
+      hall.bookingStatus = 'cancelled';
+      hall.refundStatus = 'settled';
+      hall.refundAmount = settledAmt || (hall.advancePaid || hall.totalAmount);
+      hall.refundSettledAt = settlementDate;
+      hall.refundSettledBy = staffName;
+      hall.refundMode = refundMode;
+      hall.refundRef = refNum;
+      hall.refundNotes = notes;
+      await hall.save();
+
+      broadcastUpdate(req);
+      return res.status(200).json({
+        success: true,
+        message: `Refund of ₹${hall.refundAmount} successfully settled for ${hall.customerName} via ${refundMode}!`,
+        data: hall,
+      });
+    }
+
+    if (rawModel === 'Ticket') {
+      const ticket = await Ticket.findById(rawId);
+      if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found' });
+
+      ticket.status = 'cancelled';
+      ticket.refundStatus = 'settled';
+      ticket.refundAmount = settledAmt || ticket.totalAmount;
+      ticket.refundSettledAt = settlementDate;
+      ticket.refundSettledBy = staffName;
+      ticket.refundMode = refundMode;
+      ticket.refundRef = refNum;
+      ticket.refundNotes = notes;
+      await ticket.save();
+
+      await Payment.updateMany(
+        { referenceId: ticket._id },
+        { $set: { status: 'refunded' } }
+      );
+
+      broadcastUpdate(req);
+      return res.status(200).json({
+        success: true,
+        message: `Refund of ₹${ticket.refundAmount} successfully settled via ${refundMode}!`,
+        data: ticket,
+      });
+    }
+
+    return res.status(400).json({ success: false, message: 'Unsupported rawModel type' });
+  } catch (error) {
+    console.error('Settle Refund Error:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+
+

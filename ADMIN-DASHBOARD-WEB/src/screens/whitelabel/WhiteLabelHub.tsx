@@ -1,5 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Image as ImageIcon, Smartphone, Monitor, UploadCloud, Save, Loader2, Paintbrush, FileText, Bell } from 'lucide-react';
+import {
+  Search,
+  Image as ImageIcon,
+  Smartphone,
+  Monitor,
+  UploadCloud,
+  Save,
+  Loader2,
+  Paintbrush,
+  FileText,
+  Bell,
+  CheckCircle2,
+  Building2,
+  Globe,
+  Sparkles,
+} from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../services/api';
 
@@ -7,7 +22,8 @@ export const WhiteLabelHub = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<'mobile' | 'desktop'>('mobile');
-  
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
   const queryClient = useQueryClient();
 
   // Fetch temples for sidebar
@@ -16,10 +32,12 @@ export const WhiteLabelHub = () => {
     queryFn: async () => {
       const res = await api.get('/config/temples');
       return res.data.data;
-    }
+    },
   });
   const temples = templesRes || [];
-  const filteredBrands = temples.filter((t: any) => t.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredBrands = temples.filter((t: any) =>
+    (t.name || '').toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
   // Auto-select first temple
   useEffect(() => {
@@ -35,15 +53,15 @@ export const WhiteLabelHub = () => {
       const res = await api.get(`/config/whitelabel/${selectedId}`);
       return res.data.data;
     },
-    enabled: !!selectedId
+    enabled: !!selectedId,
   });
 
   const [form, setForm] = useState<any>({
-    appName: 'Temple Admin',
+    appName: 'TIRTHA Devotee',
     templeName: '',
     description: '',
-    primaryColor: '#5B4BDB',
-    secondaryColor: '#F59E0B',
+    primaryColor: '#652D27',
+    secondaryColor: '#C69A45',
     templeLogo: '',
     splashScreen: '',
     homeBanner: '',
@@ -52,12 +70,17 @@ export const WhiteLabelHub = () => {
     address: '',
     facebook: '',
     instagram: '',
-    notificationSms: ''
+    notificationSms: '',
   });
 
   useEffect(() => {
     if (whiteLabelConfig) {
-      setForm(whiteLabelConfig);
+      setForm({
+        ...whiteLabelConfig,
+        appName: whiteLabelConfig.appName || 'TIRTHA Devotee',
+        primaryColor: whiteLabelConfig.primaryColor || '#652D27',
+        secondaryColor: whiteLabelConfig.secondaryColor || '#C69A45',
+      });
     }
   }, [whiteLabelConfig]);
 
@@ -68,314 +91,390 @@ export const WhiteLabelHub = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['whitelabel-config', selectedId] });
-    }
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    },
   });
 
   const handleSave = () => {
     updateWhiteLabel.mutate(form);
   };
 
+  const selectedTemple = temples.find((t: any) => t._id === selectedId);
+
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12 h-[calc(100vh-140px)] flex flex-col">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2 shrink-0">
+    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-3 duration-500 pb-12 flex flex-col">
+      {/* Top Banner Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#EDE2CF]">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">White Label Management</h1>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Configure branding, colors, and assets per temple.</p>
+          <h1 className="text-2xl font-black text-[#49332C] tracking-tight flex items-center gap-2.5">
+            <Paintbrush className="text-[#652D27]" size={26} />
+            <span>White Label & Brand Customization</span>
+          </h1>
+          <p className="text-[#49332C]/70 text-sm mt-1">
+            Tailor the Devotee Mobile App, Desktop Software, and digital assets with each temple’s unique colors and identity.
+          </p>
         </div>
+
+        {saveSuccess && (
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold animate-in fade-in">
+            <CheckCircle2 size={16} className="text-emerald-600" />
+            <span>Brand Configuration Saved Successfully</span>
+          </div>
+        )}
       </div>
 
-      <div className="flex-1 flex gap-6 overflow-hidden">
-        {/* Master List (Left Panel) */}
-        <div className="w-1/4 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm flex flex-col overflow-hidden shrink-0">
-          <div className="p-4 border-b border-white/20 dark:border-gray-800/50">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Left Panel: Temple Selector */}
+        <div className="xl:col-span-3 w-full bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm flex flex-col shrink-0 overflow-hidden">
+          <div className="p-4 border-b border-[#EDE2CF] bg-[#FAF7EF]">
             <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-              <input 
-                type="text" 
-                placeholder="Search temples..." 
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#C69A45]" />
+              <input
+                type="text"
+                placeholder="Search sanctuaries..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 h-9 bg-white/40 dark:bg-gray-800/40 backdrop-blur-md border border-transparent rounded-lg text-sm focus:outline-none focus:bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl focus:border-white/40 dark:border-gray-700/50 focus:ring-4 focus:ring-gray-50 transition-all" 
+                className="w-full pl-9 pr-3 h-9 bg-[#FFFFFF] border border-[#EDE2CF] rounded-xl text-xs text-[#49332C] focus:outline-none focus:border-[#652D27]"
               />
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1">
+
+          <div className="p-2 space-y-1 max-h-[500px] overflow-y-auto custom-scrollbar">
             {isLoadingTemples ? (
-              <div className="flex justify-center p-8"><Loader2 className="animate-spin text-primary" /></div>
-            ) : filteredBrands.map((t: any) => (
-              <button 
-                key={t._id}
-                onClick={() => setSelectedId(t._id)}
-                className={`w-full text-left p-3 rounded-xl transition-all cursor-pointer ${
-                  selectedId === t._id ? 'bg-primary/5 border border-primary/20' : 'hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md border border-transparent'
-                }`}
-              >
-                <p className={`font-semibold text-sm ${selectedId === t._id ? 'text-primary' : 'text-gray-900 dark:text-gray-100'}`}>{t.name}</p>
-                <div className="flex items-center gap-2 mt-1.5">
-                  <div className="w-3 h-3 rounded-full bg-primary"></div>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">Settings</span>
-                </div>
-              </button>
-            ))}
+              <div className="flex justify-center p-8">
+                <Loader2 className="animate-spin text-[#652D27]" size={24} />
+              </div>
+            ) : filteredBrands.length === 0 ? (
+              <div className="p-4 text-center text-xs text-[#49332C]/60">No sanctuaries match search.</div>
+            ) : (
+              filteredBrands.map((t: any) => {
+                const isSelected = selectedId === t._id;
+                return (
+                  <button
+                    key={t._id}
+                    onClick={() => setSelectedId(t._id)}
+                    className={`w-full text-left p-3 rounded-xl transition-all flex items-center justify-between cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#FAF7EF] border-2 border-[#652D27] shadow-sm'
+                        : 'border border-transparent hover:bg-[#FAF7EF]/60'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 pr-2">
+                      <p className={`font-bold text-xs truncate ${isSelected ? 'text-[#652D27]' : 'text-[#49332C]'}`}>
+                        {t.name}
+                      </p>
+                      <p className="text-[10px] text-[#49332C]/60 truncate mt-0.5">
+                        {t.address?.city || 'Registered Temple'}
+                      </p>
+                    </div>
+                    {isSelected && <span className="w-2 h-2 rounded-full bg-[#652D27] shrink-0" />}
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
-        {/* Configurator (Middle Panel) */}
-        <div className="flex-1 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm overflow-y-auto custom-scrollbar p-6 lg:p-8">
-          {isLoadingConfig || !whiteLabelConfig ? (
-             <div className="flex justify-center items-center h-full"><Loader2 className="animate-spin text-primary" size={32} /></div>
+        {/* Middle Panel: Configuration Form */}
+        <div className="xl:col-span-6 w-full bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm p-6 lg:p-7 overflow-hidden">
+          {isLoadingConfig ? (
+            <div className="flex justify-center items-center h-64">
+              <Loader2 className="animate-spin text-[#652D27]" size={32} />
+            </div>
           ) : (
-            <>
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{whiteLabelConfig.templeId?.name || 'Temple'}</h2>
-                  <p className="text-gray-500 dark:text-gray-400 text-sm">Brand Configurator</p>
+            <div className="space-y-6">
+              {/* Header with Title & Save Button — clean non-overlapping responsive layout */}
+              <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#EDE2CF]">
+                <div className="min-w-0 flex-1 pr-2">
+                  <h2 className="text-xl font-bold text-[#49332C] truncate">
+                    {selectedTemple?.name || whiteLabelConfig?.templeId?.name || 'Sanctuary Branding'}
+                  </h2>
+                  <p className="text-xs text-[#C69A45] font-semibold mt-0.5">
+                    Brand Identity, Assets & Color Palette Engine
+                  </p>
                 </div>
                 <button
                   onClick={handleSave}
                   disabled={updateWhiteLabel.isPending}
-                  className="px-5 py-2 bg-primary text-white text-sm font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-2 disabled:opacity-70 cursor-pointer"
+                  className="px-5 py-2.5 bg-[#652D27] hover:bg-[#49332C] text-[#FAF7EF] rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60 cursor-pointer shrink-0"
                 >
-                  {updateWhiteLabel.isPending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                  Save Changes
+                  {updateWhiteLabel.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                  <span>Save Changes</span>
                 </button>
               </div>
 
-              <div className="space-y-8">
-                {/* Identity */}
-                <section>
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <Paintbrush size={16} className="text-gray-400 dark:text-gray-500" /> Brand Identity
-                  </h3>
-                  <div className="grid grid-cols-1 gap-6">
-                    <div className="space-y-1">
-                      <label className="input-label">App Name</label>
-                      <input 
-                        type="text" 
-                        value={form.appName}
-                        onChange={(e) => setForm({...form, appName: e.target.value})}
-                        className="input-field" 
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="input-label">Temple Name</label>
-                      <input 
-                        type="text" 
-                        value={form.templeName}
-                        onChange={(e) => setForm({...form, templeName: e.target.value})}
-                        className="input-field" 
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="input-label">Temple Description</label>
-                      <textarea 
-                        value={form.description}
-                        onChange={(e) => setForm({...form, description: e.target.value})}
-                        className="w-full p-4 bg-white/40 dark:bg-gray-800/40 backdrop-blur-md border border-white/40 dark:border-gray-700/50 rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all resize-none h-24" 
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1">
-                        <label className="input-label">Primary Color</label>
-                        <div className="flex gap-2">
-                          <div className="w-12 h-12 rounded-xl border border-white/40 dark:border-gray-700/50 flex-shrink-0" style={{ backgroundColor: form.primaryColor }}></div>
-                          <input 
-                            type="text" 
-                            value={form.primaryColor}
-                            onChange={(e) => setForm({...form, primaryColor: e.target.value})}
-                            className="input-field uppercase font-mono" 
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="input-label">Secondary Color</label>
-                        <div className="flex gap-2">
-                          <div className="w-12 h-12 rounded-xl border border-white/40 dark:border-gray-700/50 flex-shrink-0" style={{ backgroundColor: form.secondaryColor }}></div>
-                          <input 
-                            type="text" 
-                            value={form.secondaryColor}
-                            onChange={(e) => setForm({...form, secondaryColor: e.target.value})}
-                            className="input-field uppercase font-mono" 
-                          />
-                        </div>
-                      </div>
-                    </div>
+              {/* Section 1: Brand Identity */}
+              <div className="space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#C69A45] flex items-center gap-2">
+                  <Sparkles size={14} /> Brand Identity & Display Names
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#49332C]">Devotee Mobile App Name</label>
+                    <input
+                      type="text"
+                      value={form.appName || ''}
+                      onChange={(e) => setForm({ ...form, appName: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs text-[#49332C] focus:outline-none focus:border-[#652D27]"
+                      placeholder="e.g. Tirupati Balaji Live"
+                    />
                   </div>
-                </section>
-
-                <div className="h-px bg-gray-100"></div>
-
-                {/* Assets */}
-                <section>
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <ImageIcon size={16} className="text-gray-400 dark:text-gray-500" /> Media Assets
-                  </h3>
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="border-2 border-dashed border-white/40 dark:border-gray-700/50 rounded-2xl p-6 flex flex-col items-center justify-center text-center hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md transition-colors cursor-pointer group">
-                      <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-400 dark:text-gray-500 group-hover:text-primary transition-colors mb-3">
-                        <UploadCloud size={20} />
-                      </div>
-                      <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">App Logo</p>
-                      <input 
-                        type="text" 
-                        placeholder="Image URL..."
-                        value={form.templeLogo}
-                        onChange={(e) => setForm({...form, templeLogo: e.target.value})}
-                        className="mt-4 w-full h-8 px-3 rounded-md border text-sm"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </div>
-                    <div className="border-2 border-dashed border-white/40 dark:border-gray-700/50 rounded-2xl p-6 flex flex-col items-center justify-center text-center hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md transition-colors cursor-pointer group">
-                      <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-400 dark:text-gray-500 group-hover:text-primary transition-colors mb-3">
-                        <UploadCloud size={20} />
-                      </div>
-                      <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Splash Screen</p>
-                      <input 
-                        type="text" 
-                        placeholder="Image URL..."
-                        value={form.splashScreen}
-                        onChange={(e) => setForm({...form, splashScreen: e.target.value})}
-                        className="mt-4 w-full h-8 px-3 rounded-md border text-sm"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </div>
-                    <div className="border-2 border-dashed border-white/40 dark:border-gray-700/50 rounded-2xl p-6 flex flex-col items-center justify-center text-center hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md transition-colors cursor-pointer group">
-                      <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-400 dark:text-gray-500 group-hover:text-primary transition-colors mb-3">
-                        <UploadCloud size={20} />
-                      </div>
-                      <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Home Banner</p>
-                      <input 
-                        type="text" 
-                        placeholder="Image URL..."
-                        value={form.homeBanner}
-                        onChange={(e) => setForm({...form, homeBanner: e.target.value})}
-                        className="mt-4 w-full h-8 px-3 rounded-md border text-sm"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#49332C]">Sanctuary Official Title</label>
+                    <input
+                      type="text"
+                      value={form.templeName || ''}
+                      onChange={(e) => setForm({ ...form, templeName: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs text-[#49332C] focus:outline-none focus:border-[#652D27]"
+                      placeholder="e.g. Sri Venkateswara Swamy Temple"
+                    />
                   </div>
-                </section>
+                </div>
 
-                <div className="h-px bg-gray-100"></div>
-
-                {/* Contact & Social */}
-                <section>
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <FileText size={16} className="text-gray-400 dark:text-gray-500" /> Contact & Social
-                  </h3>
-                  <div className="grid grid-cols-2 gap-6">
-                    <div className="space-y-1">
-                      <label className="input-label">Phone</label>
-                      <input type="text" value={form.phone} onChange={(e) => setForm({...form, phone: e.target.value})} className="input-field" />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="input-label">Email</label>
-                      <input type="text" value={form.email} onChange={(e) => setForm({...form, email: e.target.value})} className="input-field" />
-                    </div>
-                    <div className="col-span-2 space-y-1">
-                      <label className="input-label">Address</label>
-                      <input type="text" value={form.address} onChange={(e) => setForm({...form, address: e.target.value})} className="input-field" />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="input-label">Facebook URL</label>
-                      <input type="text" value={form.facebook} onChange={(e) => setForm({...form, facebook: e.target.value})} className="input-field" />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="input-label">Instagram URL</label>
-                      <input type="text" value={form.instagram} onChange={(e) => setForm({...form, instagram: e.target.value})} className="input-field" />
-                    </div>
-                  </div>
-                </section>
-
-                <div className="h-px bg-gray-100"></div>
-
-                {/* Notifications */}
-                <section>
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <Bell size={16} className="text-gray-400 dark:text-gray-500" /> Notification Templates
-                  </h3>
-                  <div className="space-y-4">
-                    <div className="space-y-1">
-                      <label className="input-label flex justify-between">
-                        <span>SMS Template</span>
-                        <span className="text-primary cursor-pointer hover:underline">Insert Variable</span>
-                      </label>
-                      <textarea 
-                        value={form.notificationSms}
-                        onChange={(e) => setForm({...form, notificationSms: e.target.value})}
-                        className="w-full p-4 bg-white/40 dark:bg-gray-800/40 backdrop-blur-md border border-white/40 dark:border-gray-700/50 rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all resize-none h-24" 
-                      />
-                    </div>
-                  </div>
-                </section>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#49332C]">Sanctuary Tagline / Description</label>
+                  <textarea
+                    rows={2}
+                    value={form.description || ''}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    className="w-full p-3 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs text-[#49332C] focus:outline-none focus:border-[#652D27] resize-none"
+                    placeholder="Short description displayed on devotee app header and receipt footers..."
+                  />
+                </div>
               </div>
-            </>
+
+              {/* Section 2: Sacred Palette */}
+              <div className="space-y-4 pt-4 border-t border-[#EDE2CF]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#C69A45] flex items-center gap-2">
+                  <Paintbrush size={14} /> Sacred Color Palette
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#49332C]">Primary Brand Color</label>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="color"
+                        value={form.primaryColor || '#652D27'}
+                        onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                        className="w-10 h-10 rounded-xl border border-[#EDE2CF] cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        value={form.primaryColor || '#652D27'}
+                        onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                        className="flex-1 h-10 px-3 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs font-mono font-bold text-[#49332C] uppercase"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-[#49332C]">Secondary Gold / Accent Color</label>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="color"
+                        value={form.secondaryColor || '#C69A45'}
+                        onChange={(e) => setForm({ ...form, secondaryColor: e.target.value })}
+                        className="w-10 h-10 rounded-xl border border-[#EDE2CF] cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        value={form.secondaryColor || '#C69A45'}
+                        onChange={(e) => setForm({ ...form, secondaryColor: e.target.value })}
+                        className="flex-1 h-10 px-3 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs font-mono font-bold text-[#49332C] uppercase"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Media & Graphic Assets */}
+              <div className="space-y-4 pt-4 border-t border-[#EDE2CF]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#C69A45] flex items-center gap-2">
+                  <ImageIcon size={14} /> Digital Assets & Image URLs
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-3.5 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl flex flex-col justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-[#49332C]">App Icon / Logo</p>
+                      <p className="text-[10px] text-[#49332C]/60 mt-0.5">PNG 512x512</p>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="https://... logo.png"
+                      value={form.templeLogo || ''}
+                      onChange={(e) => setForm({ ...form, templeLogo: e.target.value })}
+                      className="mt-3 w-full h-8 px-2.5 bg-[#FFFFFF] border border-[#EDE2CF] rounded-lg text-xs"
+                    />
+                  </div>
+
+                  <div className="p-3.5 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl flex flex-col justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-[#49332C]">Splash Background</p>
+                      <p className="text-[10px] text-[#49332C]/60 mt-0.5">Full portrait 1080x1920</p>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="https://... splash.jpg"
+                      value={form.splashScreen || ''}
+                      onChange={(e) => setForm({ ...form, splashScreen: e.target.value })}
+                      className="mt-3 w-full h-8 px-2.5 bg-[#FFFFFF] border border-[#EDE2CF] rounded-lg text-xs"
+                    />
+                  </div>
+
+                  <div className="p-3.5 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl flex flex-col justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-[#49332C]">Devotee Home Banner</p>
+                      <p className="text-[10px] text-[#49332C]/60 mt-0.5">Landscape 1200x500</p>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="https://... banner.jpg"
+                      value={form.homeBanner || ''}
+                      onChange={(e) => setForm({ ...form, homeBanner: e.target.value })}
+                      className="mt-3 w-full h-8 px-2.5 bg-[#FFFFFF] border border-[#EDE2CF] rounded-lg text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 4: Public Contact & Social Links */}
+              <div className="space-y-4 pt-4 border-t border-[#EDE2CF]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#C69A45] flex items-center gap-2">
+                  <FileText size={14} /> Devotee Support Contacts
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#49332C]">Helpdesk Phone</label>
+                    <input
+                      type="text"
+                      value={form.phone || ''}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      className="w-full h-9 px-3 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs"
+                      placeholder="+91 877 227 7777"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#49332C]">Support Email</label>
+                    <input
+                      type="text"
+                      value={form.email || ''}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      className="w-full h-9 px-3 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl text-xs"
+                      placeholder="helpdesk@temple.org"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Live Preview Engine (Right Panel) */}
-        <div className="w-[380px] bg-white/40 dark:bg-gray-800/40 backdrop-blur-md rounded-2xl border border-white/40 dark:border-gray-700/50 shadow-sm flex flex-col overflow-hidden shrink-0">
-          <div className="p-4 border-b border-white/40 dark:border-gray-700/50 flex justify-center gap-2 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl">
-            <button 
+        {/* Right Panel: Live Device Preview */}
+        <div className="xl:col-span-3 w-full bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm p-4 flex flex-col shrink-0 items-center">
+          <div className="flex bg-[#FAF7EF] p-1 rounded-xl border border-[#EDE2CF] mb-4 w-full">
+            <button
               onClick={() => setPreviewMode('mobile')}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${previewMode === 'mobile' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100'}`}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                previewMode === 'mobile'
+                  ? 'bg-[#652D27] text-[#FAF7EF] shadow-sm'
+                  : 'text-[#49332C]/70 hover:text-[#49332C]'
+              }`}
             >
-              <Smartphone size={16} /> Mobile
+              <Smartphone size={13} /> Devotee App
             </button>
-            <button 
+            <button
               onClick={() => setPreviewMode('desktop')}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${previewMode === 'desktop' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100'}`}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                previewMode === 'desktop'
+                  ? 'bg-[#652D27] text-[#FAF7EF] shadow-sm'
+                  : 'text-[#49332C]/70 hover:text-[#49332C]'
+              }`}
             >
-              <Monitor size={16} /> Desktop
+              <Monitor size={13} /> Counter POS
             </button>
           </div>
-          
-          <div className="flex-1 flex items-center justify-center p-6 relative overflow-hidden">
-            {previewMode === 'mobile' ? (
-              <div className="w-[300px] h-[600px] bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl rounded-[40px] shadow-2xl border-[8px] border-gray-900 relative overflow-hidden flex flex-col animate-in zoom-in-95 duration-300">
-                <div className="absolute top-0 inset-x-0 h-6 bg-gray-900 rounded-b-3xl w-1/2 mx-auto z-20"></div>
-                <div 
-                  className="h-20 flex items-end justify-center pb-4 transition-colors duration-300"
-                  style={{ backgroundColor: form.primaryColor }}
+
+          {/* Device Mockup */}
+          {previewMode === 'mobile' ? (
+            <div className="w-[240px] h-[480px] bg-[#FAF7EF] rounded-[36px] shadow-xl border-4 border-[#49332C] relative overflow-hidden flex flex-col">
+              {/* Dynamic App Header */}
+              <div
+                className="h-16 flex items-end justify-between px-4 pb-2 text-white shadow-sm transition-colors duration-300"
+                style={{ backgroundColor: form.primaryColor || '#652D27' }}
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold truncate leading-tight">
+                    {form.appName || 'TIRTHA Devotee'}
+                  </p>
+                  <p className="text-[8px] opacity-80 truncate">
+                    {form.templeName || selectedTemple?.name || 'Sanctuary'}
+                  </p>
+                </div>
+                <div
+                  className="w-4 h-4 rounded-full border border-white/60 flex items-center justify-center"
+                  style={{ backgroundColor: form.secondaryColor || '#C69A45' }}
+                />
+              </div>
+
+              {/* Devotee Mock Content */}
+              <div className="flex-1 p-3 space-y-2.5 overflow-hidden">
+                <div
+                  className="w-full h-20 rounded-xl flex items-center justify-center text-white text-[10px] font-bold p-2 text-center"
+                  style={{ backgroundColor: form.secondaryColor || '#C69A45' }}
                 >
-                  <span className="text-white font-bold text-lg">{form.appName}</span>
+                  {form.appName || 'Devotee Sanctuary'} Live Darshan & Pujas
                 </div>
-                <div className="flex-1 p-4 bg-white/40 dark:bg-gray-800/40 backdrop-blur-md">
-                  <div className="w-full h-32 rounded-xl bg-gray-200 animate-pulse mb-4"></div>
-                  <div className="space-y-3">
-                    <div className="w-full h-12 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl rounded-lg shadow-sm"></div>
-                    <div className="w-full h-12 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl rounded-lg shadow-sm"></div>
-                    <div className="w-full h-12 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl rounded-lg shadow-sm"></div>
+
+                <div className="space-y-1.5">
+                  <div className="h-9 bg-[#FFFFFF] border border-[#EDE2CF] rounded-lg p-2 flex items-center justify-between text-[9px] font-semibold text-[#49332C]">
+                    <span>Special Darshan</span>
+                    <span className="text-[#652D27]">₹300</span>
                   </div>
-                </div>
-                <div className="h-16 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border-t border-white/20 dark:border-gray-800/50 flex items-center justify-around px-4">
-                  <div className="w-6 h-6 rounded-full bg-gray-200"></div>
-                  <div className="w-6 h-6 rounded-full bg-gray-200"></div>
-                  <div className="w-6 h-6 rounded-full" style={{ backgroundColor: form.primaryColor }}></div>
-                  <div className="w-6 h-6 rounded-full bg-gray-200"></div>
-                </div>
-              </div>
-            ) : (
-              <div className="w-full max-w-[340px] aspect-video bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl rounded-xl shadow-2xl border border-white/40 dark:border-gray-700/50 relative overflow-hidden flex flex-col animate-in zoom-in-95 duration-300">
-                <div className="h-6 bg-gray-100 border-b border-white/40 dark:border-gray-700/50 flex items-center gap-1.5 px-3">
-                  <div className="w-2.5 h-2.5 rounded-full bg-danger/80"></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-warning/80"></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-success/80"></div>
-                </div>
-                <div className="flex-1 flex">
-                  <div className="w-16 h-full bg-white/40 dark:bg-gray-800/40 backdrop-blur-md border-r border-white/20 dark:border-gray-800/50 flex flex-col items-center py-4 gap-4">
-                    <div className="w-8 h-8 rounded-lg" style={{ backgroundColor: form.primaryColor }}></div>
-                    <div className="w-6 h-6 rounded-full bg-gray-200"></div>
-                    <div className="w-6 h-6 rounded-full bg-gray-200"></div>
+                  <div className="h-9 bg-[#FFFFFF] border border-[#EDE2CF] rounded-lg p-2 flex items-center justify-between text-[9px] font-semibold text-[#49332C]">
+                    <span>Abhishekam Seva</span>
+                    <span className="text-[#652D27]">₹500</span>
                   </div>
-                  <div className="flex-1 p-4">
-                    <div className="w-3/4 h-4 bg-gray-200 rounded mb-4"></div>
-                    <div className="w-full h-24 bg-white/40 dark:bg-gray-800/40 backdrop-blur-md rounded-lg border border-white/20 dark:border-gray-800/50"></div>
+                  <div className="h-9 bg-[#FFFFFF] border border-[#EDE2CF] rounded-lg p-2 flex items-center justify-between text-[9px] font-semibold text-[#49332C]">
+                    <span>Annadanam Donation</span>
+                    <span className="text-[#652D27]">Donate</span>
                   </div>
                 </div>
               </div>
-            )}
-          </div>
+
+              {/* Devotee Bottom Nav */}
+              <div className="h-10 bg-[#FFFFFF] border-t border-[#EDE2CF] flex items-center justify-around px-3 text-[8px] text-[#49332C]/70">
+                <span className="font-bold text-[#652D27]">Home</span>
+                <span>Pujas</span>
+                <span>Darshan</span>
+                <span>Profile</span>
+              </div>
+            </div>
+          ) : (
+            <div className="w-[260px] h-[190px] bg-[#FAF7EF] rounded-xl shadow-lg border-2 border-[#49332C] overflow-hidden flex flex-col">
+              <div
+                className="h-7 flex items-center px-2.5 justify-between text-white text-[9px] font-bold"
+                style={{ backgroundColor: form.primaryColor || '#652D27' }}
+              >
+                <span>Counter POS • {form.appName}</span>
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: form.secondaryColor || '#C69A45' }}
+                />
+              </div>
+              <div className="flex-1 p-2 flex gap-2">
+                <div className="w-16 bg-[#FFFFFF] border border-[#EDE2CF] rounded p-1 space-y-1 text-[7px] text-[#49332C]">
+                  <div className="font-bold text-[#652D27]">Tickets</div>
+                  <div>Prasadam</div>
+                  <div>Donations</div>
+                </div>
+                <div className="flex-1 bg-[#FFFFFF] border border-[#EDE2CF] rounded p-2 text-[8px] text-[#49332C]">
+                  <p className="font-bold">Thermal Receipt Print</p>
+                  <p className="text-[7px] text-[#49332C]/60 mt-1">Ready for devotee checkout</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

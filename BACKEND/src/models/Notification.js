@@ -3,18 +3,25 @@ const mongoose = require('mongoose');
 const notificationSchema = new mongoose.Schema({
   templeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Temple' },
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  
-  channel: { type: String, enum: ['EMAIL', 'SMS', 'WHATSAPP', 'PUSH'], required: true },
-  type: { type: String, enum: ['TRANSACTIONAL', 'PROMOTIONAL', 'REMINDER'], required: true },
-  
-  recipient: { type: String, required: true }, // Email address, Phone number, or Device Token
-  subject: { type: String }, // Used for emails
-  content: { type: String, required: true },
-  
-  status: { type: String, enum: ['pending', 'sent', 'failed'], default: 'pending' },
-  providerResponse: { type: Object }, // e.g., Twilio message SID or SendGrid response
-  
-  sentAt: { type: Date }
+
+  // In-app alert fields
+  title: { type: String },
+  message: { type: String },
+  targetRole: { type: String, default: 'All' },
+  isRead: { type: Boolean, default: false },
+
+  // Messaging gateway fields
+  channel: { type: String, enum: ['IN_APP', 'EMAIL', 'SMS', 'WHATSAPP', 'PUSH'], default: 'IN_APP' },
+  type: { type: String, enum: ['Info', 'Alert', 'Warning', 'TRANSACTIONAL', 'PROMOTIONAL', 'REMINDER'], default: 'Info' },
+
+  recipient: { type: String, default: 'all' },
+  subject: { type: String },
+  content: { type: String },
+
+  status: { type: String, enum: ['pending', 'sent', 'failed'], default: 'sent' },
+  providerResponse: { type: Object },
+
+  sentAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Notification', notificationSchema);

@@ -1,6 +1,7 @@
 const AppConfig = require('../models/AppConfig');
 const WhiteLabel = require('../models/WhiteLabel');
 const Temple = require('../models/Temple');
+const { emitLiveUpdate } = require('../utils/socketEmitter');
 
 // @desc    Get AppConfig for a specific temple
 // @route   GET /api/v1/config/app/:templeId
@@ -33,6 +34,7 @@ exports.updateAppConfig = async (req, res) => {
       req.body,
       { new: true, runValidators: true, upsert: true }
     );
+    emitLiveUpdate(req, 'config', { type: 'APP_CONFIG_UPDATED', templeId });
     res.status(200).json({ success: true, data: config });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server Error', error: error.message });
@@ -71,6 +73,7 @@ exports.updateWhiteLabel = async (req, res) => {
       req.body,
       { new: true, runValidators: true, upsert: true }
     );
+    emitLiveUpdate(req, 'whitelabel', { type: 'WHITELABEL_UPDATED', templeId });
     res.status(200).json({ success: true, data: config });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server Error', error: error.message });

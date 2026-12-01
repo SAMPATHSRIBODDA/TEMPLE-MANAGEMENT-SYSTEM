@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Store, Smartphone } from 'lucide-react';
+import { Store, Smartphone, IndianRupee, Layers } from 'lucide-react';
+import MasterRevenueRegister from './MasterRevenueRegister';
 import CounterTransactions from '../../components/transactions/CounterTransactions';
 import AppTransactions from '../../components/transactions/AppTransactions';
 import api from '../../services/api';
 
 export default function TransactionsDashboard() {
-  const [activeView, setActiveView] = useState<'counter' | 'app'>('counter');
+  const [activeView, setActiveView] = useState<'unified' | 'counter' | 'app'>('unified');
   const [dynamicCategories, setDynamicCategories] = useState<any[]>([]);
 
   useEffect(() => {
-    // Fetch dynamic ticket categories so sections can be removed from counter automatically if deleted
+    // Fetch dynamic ticket categories so sections can be mapped dynamically
     const fetchCategories = async () => {
       try {
         const res = await api.get('/ticket-categories');
@@ -24,48 +25,73 @@ export default function TransactionsDashboard() {
   }, []);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] animate-in fade-in duration-300">
-      
-      {/* Header & Main Toggles */}
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Transactions Management</h2>
-        
-        <div className="flex space-x-4 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl w-fit">
+    <div className="flex flex-col min-h-screen animate-in fade-in duration-300 pb-12">
+      {/* Header & View Switcher */}
+      <div className="mb-4 bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-lg bg-[#FAF7EF] border border-[#EDE2CF] text-[#652D27]">
+              <IndianRupee className="w-5 h-5 text-[#C69A45]" />
+            </span>
+            <h2 className="text-lg sm:text-xl font-bold text-[#49332C]">
+              Revenue, Transactions & Audit Register
+            </h2>
+          </div>
+          <p className="text-xs text-[#49332C]/70 mt-1">
+            Complete temple financial ledger across Tickets, Poojas, Donations, Hall Bookings, Counter POS & Mobile App.
+          </p>
+        </div>
+
+        {/* View Switcher Pills */}
+        <div className="flex gap-1.5 bg-[#FAF7EF] border border-[#EDE2CF] p-1 rounded-xl w-fit self-start md:self-auto">
+          <button
+            onClick={() => setActiveView('unified')}
+            className={`flex items-center px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeView === 'unified'
+                ? 'bg-[#652D27] text-[#FAF7EF] shadow-xs'
+                : 'text-[#49332C]/75 hover:text-[#652D27]'
+            }`}
+          >
+            <Layers className={`w-3.5 h-3.5 mr-1.5 ${activeView === 'unified' ? 'text-[#C69A45]' : 'text-[#49332C]/60'}`} />
+            Unified Ledger
+          </button>
+
           <button
             onClick={() => setActiveView('counter')}
-            className={`flex items-center px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${
+            className={`flex items-center px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeView === 'counter'
-                ? 'bg-white dark:bg-gray-700 text-orange-600 dark:text-orange-400 shadow-sm'
-                : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                ? 'bg-[#652D27] text-[#FAF7EF] shadow-xs'
+                : 'text-[#49332C]/75 hover:text-[#652D27]'
             }`}
           >
-            <Store className={`w-4 h-4 mr-2 ${activeView === 'counter' ? 'text-orange-500' : 'text-gray-400'}`} />
-            Counter (POS)
+            <Store className={`w-3.5 h-3.5 mr-1.5 ${activeView === 'counter' ? 'text-[#C69A45]' : 'text-[#49332C]/60'}`} />
+            Counter POS
           </button>
-          
+
           <button
             onClick={() => setActiveView('app')}
-            className={`flex items-center px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${
+            className={`flex items-center px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeView === 'app'
-                ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                ? 'bg-[#652D27] text-[#FAF7EF] shadow-xs'
+                : 'text-[#49332C]/75 hover:text-[#652D27]'
             }`}
           >
-            <Smartphone className={`w-4 h-4 mr-2 ${activeView === 'app' ? 'text-indigo-500' : 'text-gray-400'}`} />
-            Mobile App (Online)
+            <Smartphone className={`w-3.5 h-3.5 mr-1.5 ${activeView === 'app' ? 'text-[#C69A45]' : 'text-[#49332C]/60'}`} />
+            Mobile App
           </button>
         </div>
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 min-h-0 relative">
-        {activeView === 'counter' ? (
+      <div className="flex-1">
+        {activeView === 'unified' ? (
+          <MasterRevenueRegister dynamicCategories={dynamicCategories} />
+        ) : activeView === 'counter' ? (
           <CounterTransactions dynamicCategories={dynamicCategories} />
         ) : (
           <AppTransactions dynamicCategories={dynamicCategories} />
         )}
       </div>
-
     </div>
   );
 }

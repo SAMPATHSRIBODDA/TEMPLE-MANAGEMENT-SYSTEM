@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "447318849169",
+    "project_id": "tirtha-c4ece",
+    "storage_bucket": "tirtha-c4ece.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:447318849169:android:ad768966a90e052d2ef130",
+        "android_client_info": {
+          "package_name": "tirtha.live.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTiV5BLVIRlj3vM-3nXZHCuMiaAIaQNSg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

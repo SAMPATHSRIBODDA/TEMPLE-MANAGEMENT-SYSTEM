@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../services/api';
 import { Search, Plus, Loader2, Edit } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { TableSkeleton } from '../../components/common/TableSkeleton';
+import { EmptyState } from '../../components/common/EmptyState';
 
 export const InventoryList = () => {
   const navigate = useNavigate();
@@ -49,8 +51,8 @@ export const InventoryList = () => {
 
         <div className="overflow-x-auto flex-1">
           {isLoading ? (
-            <div className="p-10 flex justify-center">
-              <Loader2 className="animate-spin text-primary h-8 w-8" />
+            <div className="p-4">
+              <TableSkeleton rows={6} columns={5} />
             </div>
           ) : (
             <table className="w-full text-left border-collapse min-w-[800px]">
@@ -90,8 +92,11 @@ export const InventoryList = () => {
                 ))}
                 {data?.data?.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-5 py-10 text-center text-gray-500">
-                      No items found.
+                    <td colSpan={5} className="px-5 py-8">
+                      <EmptyState
+                        title="No inventory items found"
+                        description={search ? "No stock items match your search query." : "No inventory stock items have been added yet."}
+                      />
                     </td>
                   </tr>
                 )}

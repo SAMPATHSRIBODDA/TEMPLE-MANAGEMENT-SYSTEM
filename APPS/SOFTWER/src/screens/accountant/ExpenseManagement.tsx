@@ -1,10 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useDeferredValue } from 'react';
 import { 
-  Wallet, TrendingDown, BookOpen, Plus, 
-  Search, Filter, ArrowUpRight, ArrowDownRight, Briefcase
+  Wallet, BookOpen, ArrowUpRight, ArrowDownRight, RefreshCw,
+  CheckCircle2, XCircle, Clock, AlertTriangle, ShieldCheck, UserCheck,
+  FileText, Filter, Eye
 } from 'lucide-react';
 import Pagination from '../../components/common/Pagination';
+import ListToolbar from '../../components/common/ListToolbar';
 import api from '../../services/api';
+import { smartFilterAndSort } from '../../utils/smartSearch';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
+import { useAuthStore } from '../../store/authStore';
+import { useToast } from '../../components/common/ToastContext';
 
 const INCOME_CATEGORIES = [
   'Donations (Manual)', 'Hall Rental', 'Scrap Sale', 'Interest/Bank', 'Events/Sponsorship', 'Other'
@@ -12,78 +18,193 @@ const INCOME_CATEGORIES = [
 
 const EXPENSE_CATEGORIES = [
   'Electricity/Utilities', 'Maintenance/Repairs', 'Flower/Decorations', 
-  'Annadanam Supplies', 'Salaries/Wages', 'Transport', 'Other'
+  'Annadanam Supplies', 'Salaries/Wages', 'Transport', 'Pooja Items / Samagri', 'Security Services', 'Other'
 ];
 
+interface ExpenseVoucher {
+  _id: string;
+  voucherNumber: string;
+  date: string;
+  category: string;
+  description: string;
+  vendorName: string;
+  amount: number;
+  paymentMethod: string;
+  fundedBy: string;
+  status: 'pending_approval' | 'approved' | 'rejected';
+  recordedBy?: { firstName?: string; lastName?: string; role?: any };
+  approvedBy?: { firstName?: string; lastName?: string; role?: any };
+  approvedByName?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+}
+
 export default function ExpenseManagement() {
+  const { user } = useAuthStore();
+  const { showSuccess, showError, showWarning } = useToast();
+
+  const roleName = user?.backendRole || user?.role || '';
+  const isAdmin = ['Admin', 'Temple Admin', 'Super Admin'].includes(roleName);
+
+  const [activeTab, setActiveTab] = useState<'approvals' | 'ledger'>('approvals');
+  const [expenseStatusFilter, setExpenseStatusFilter] = useState<'All' | 'pending_approval' | 'approved' | 'rejected'>('All');
   const [isLoading, setIsLoading] = useState(true);
+
+  // Modals
   const [showIncomeModal, setShowIncomeModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
-  
+  const [selectedVoucher, setSelectedVoucher] = useState<ExpenseVoucher | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+
+  // Expenses approval hub state
+  const [expenses, setExpenses] = useState<ExpenseVoucher[]>([]);
+  const [expensesTelemetry, setExpensesTelemetry] = useState({
+    totalExpensesCount: 0,
+    pendingAmount: 0,
+    pendingCount: 0,
+    approvedAmount: 0,
+    approvedCount: 0,
+    rejectedAmount: 0,
+    rejectedCount: 0,
+    netDeductedExpense: 0,
+  });
+
   // Ledger and Summary State
   const [summary, setSummary] = useState({ totalIncome: 0, totalExpense: 0, netBalance: 0 });
   const [ledger, setLedger] = useState<any[]>([]);
-  
+
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
-  const itemsPerPage = 10;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
-  // Filter State
-  const [typeFilter, setTypeFilter] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
+  // Search Filter
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
 
-  // Form State (Reusable for both Income & Expense)
+  // Form State
   const [formData, setFormData] = useState({
     amount: '',
     date: new Date().toISOString().split('T')[0],
     category: '',
-    otherCategory: '', // Used if 'Other' is selected
+    otherCategory: '',
     description: '',
     sourceOrVendor: '',
     paymentMethod: 'Cash',
-    fundedBy: 'General Funds', // Which income source paid for this expense
-    otherFundedBy: '' // Used if 'Other' is selected for fundedBy
+    fundedBy: 'General Funds',
+    otherFundedBy: ''
   });
 
-  useEffect(() => {
-    fetchData();
-  }, [currentPage, typeFilter, search]);
-
-  const fetchData = async () => {
-    setIsLoading(true);
+  // Fetch Expenses List & Telemetry
+  const fetchExpenses = useCallback(async () => {
     try {
-      // 1. Fetch Summary
-      const summaryRes = await api.get('/accounting/summary');
+      const params: any = {
+        page: currentPage,
+        limit: itemsPerPage,
+      };
+      if (expenseStatusFilter !== 'All') {
+        params.status = expenseStatusFilter;
+      }
+      const res = await api.get('/accounting/expenses', { params });
+      if (res.data?.success) {
+        setExpenses(Array.isArray(res.data.data) ? res.data.data : []);
+        if (res.data.telemetry) {
+          setExpensesTelemetry(res.data.telemetry);
+        }
+        if (activeTab === 'approvals') {
+          setTotalItems(res.data.total || 0);
+        }
+      }
+    } catch (err: any) {
+      console.error('Failed to load expenses', err);
+    }
+  }, [currentPage, itemsPerPage, expenseStatusFilter, activeTab]);
+
+  // Fetch General Ledger
+  const fetchLedger = useCallback(async () => {
+    try {
+      const [summaryRes, ledgerRes] = await Promise.all([
+        api.get('/accounting/summary'),
+        api.get('/accounting/ledger', {
+          params: { page: currentPage, limit: itemsPerPage, type: typeFilter }
+        })
+      ]);
       if (summaryRes.data.success) {
         setSummary(summaryRes.data.data);
       }
-      
-      // 2. Fetch Ledger
-      const ledgerRes = await api.get('/accounting/ledger', {
-        params: { page: currentPage, limit: itemsPerPage, type: typeFilter, search }
-      });
       if (ledgerRes.data.success) {
-        setLedger(ledgerRes.data.data);
-        setTotalItems(ledgerRes.data.total);
+        setLedger(Array.isArray(ledgerRes.data.data) ? ledgerRes.data.data : []);
+        if (activeTab === 'ledger') {
+          setTotalItems(ledgerRes.data.total || 0);
+        }
       }
     } catch (err) {
       console.error('Failed to load accounting data', err);
-    } finally {
-      setIsLoading(false);
+    }
+  }, [currentPage, itemsPerPage, typeFilter, activeTab]);
+
+  const loadAll = useCallback(async () => {
+    setIsLoading(true);
+    await Promise.all([fetchExpenses(), fetchLedger()]);
+    setIsLoading(false);
+  }, [fetchExpenses, fetchLedger]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  useRealtimeSync(loadAll, ['accounting', 'expenses', 'transactions', 'tickets', 'donations', 'laddus']);
+
+  // Admin Approve Action
+  const handleApprove = async (id: string, voucherNum: string) => {
+    try {
+      const res = await api.post(`/accounting/expenses/${id}/approve`);
+      if (res.data?.success) {
+        showSuccess(res.data.message || `Expense voucher ${voucherNum} approved!`);
+        loadAll();
+      } else {
+        showError(res.data?.message || 'Failed to approve voucher');
+      }
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Error approving expense voucher');
     }
   };
 
-  const handleSubmit = async (type: 'INCOME' | 'EXPENSE') => {
-    if (!formData.amount || !formData.category) return alert('Amount and Category are required');
-    
-    const finalCategory = formData.category === 'Other' ? formData.otherCategory : formData.category;
-    if (!finalCategory) return alert('Please specify the custom category');
-
-    const finalFundedBy = formData.fundedBy === 'Other' ? formData.otherFundedBy : formData.fundedBy;
-    if (type === 'EXPENSE' && formData.fundedBy === 'Other' && !finalFundedBy) {
-      return alert('Please specify the custom funding source');
+  // Admin Reject Action
+  const handleReject = async (id: string) => {
+    if (!rejectionReason.trim()) {
+      showWarning('Please enter a rejection reason.');
+      return;
     }
+    try {
+      const res = await api.post(`/accounting/expenses/${id}/reject`, { reason: rejectionReason.trim() });
+      if (res.data?.success) {
+        showSuccess('Expense voucher rejected.');
+        setRejectingId(null);
+        setRejectionReason('');
+        loadAll();
+      } else {
+        showError(res.data?.message || 'Failed to reject voucher');
+      }
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Error rejecting expense voucher');
+    }
+  };
+
+  // Handle Submit Form
+  const handleSubmit = async (type: 'INCOME' | 'EXPENSE') => {
+    if (!formData.amount || !formData.category) {
+      showWarning('Amount and Category are required');
+      return;
+    }
+    const finalCategory = formData.category === 'Other' ? formData.otherCategory : formData.category;
+    if (!finalCategory) {
+      showWarning('Please specify the custom category');
+      return;
+    }
+    const finalFundedBy = formData.fundedBy === 'Other' ? formData.otherFundedBy : formData.fundedBy;
 
     const payload = {
       amount: parseFloat(formData.amount),
@@ -98,360 +219,687 @@ export default function ExpenseManagement() {
     try {
       const endpoint = type === 'INCOME' ? '/accounting/income' : '/accounting/expense';
       const res = await api.post(endpoint, payload);
-      if (res.data.success) {
-        // Reset and close
-        setFormData({ amount: '', date: new Date().toISOString().split('T')[0], category: '', otherCategory: '', description: '', sourceOrVendor: '', paymentMethod: 'Cash', fundedBy: 'General Funds', otherFundedBy: '' });
+      if (res.data?.success) {
+        showSuccess(res.data.message || (type === 'INCOME' ? 'Income recorded successfully' : 'Expense voucher submitted successfully'));
+        setFormData({
+          amount: '',
+          date: new Date().toISOString().split('T')[0],
+          category: '',
+          otherCategory: '',
+          description: '',
+          sourceOrVendor: '',
+          paymentMethod: 'Cash',
+          fundedBy: 'General Funds',
+          otherFundedBy: ''
+        });
         setShowIncomeModal(false);
         setShowExpenseModal(false);
-        fetchData(); // Refresh table and summary
+        loadAll();
       } else {
-        alert(res.data.error || 'Failed to save record');
+        showError(res.data?.error || 'Failed to save record');
       }
-    } catch (err) {
-      console.error(err);
-      alert('Error saving record');
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Error saving record');
     }
   };
 
-  const renderModal = (type: 'INCOME' | 'EXPENSE') => {
-    const isIncome = type === 'INCOME';
-    const categories = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-    const setter = isIncome ? setShowIncomeModal : setShowExpenseModal;
+  // Filtered lists
+  const filteredExpenses = useMemo(() => {
+    return smartFilterAndSort(expenses, deferredSearch, (row) => [
+      row.voucherNumber,
+      row.category,
+      row.description,
+      row.vendorName,
+      row.fundedBy,
+      row.paymentMethod,
+      String(row.amount),
+      row.status,
+      row.approvedByName
+    ]);
+  }, [expenses, deferredSearch]);
 
-    return (
-      <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center animate-in fade-in">
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95">
-          <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center bg-gray-50 dark:bg-gray-900/50">
-            <h3 className={`font-bold text-lg flex items-center ${isIncome ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
-              {isIncome ? <ArrowDownRight className="w-5 h-5 mr-2" /> : <ArrowUpRight className="w-5 h-5 mr-2" />}
-              Record New {isIncome ? 'Income' : 'Expense'}
-            </h3>
-            <button onClick={() => setter(false)} className="text-gray-400 hover:text-gray-600">✕</button>
-          </div>
-          <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto custom-scrollbar">
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount (₹)</label>
-                <input 
-                  type="number" 
-                  value={formData.amount}
-                  onChange={(e) => setFormData({...formData, amount: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white font-bold" 
-                  placeholder="0.00"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Date</label>
-                <input 
-                  type="date" 
-                  value={formData.date}
-                  onChange={(e) => setFormData({...formData, date: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white" 
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Category</label>
-                <select 
-                  value={formData.category}
-                  onChange={(e) => setFormData({...formData, category: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-                >
-                  <option value="">-- Select Category --</option>
-                  {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
-
-              {formData.category === 'Other' && (
-                <div className="animate-in slide-in-from-top-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specify Category</label>
-                  <input 
-                    type="text" 
-                    value={formData.otherCategory}
-                    onChange={(e) => setFormData({...formData, otherCategory: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white" 
-                    placeholder="E.g., Printing Costs"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{isIncome ? 'Received From (Source)' : 'Paid To (Vendor/Party)'}</label>
-                <input 
-                  type="text" 
-                  value={formData.sourceOrVendor}
-                  onChange={(e) => setFormData({...formData, sourceOrVendor: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white" 
-                  placeholder={isIncome ? 'e.g., Trust Board' : 'e.g., State Electricity Board'}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Payment Method</label>
-                <select 
-                  value={formData.paymentMethod}
-                  onChange={(e) => setFormData({...formData, paymentMethod: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-                >
-                  <option value="Cash">Cash</option>
-                  <option value="Bank Transfer">Bank Transfer / UPI</option>
-                  <option value="Cheque">Cheque</option>
-                </select>
-              </div>
-            </div>
-
-            {!isIncome && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Funded By (Income Source)</label>
-                  <select 
-                    value={formData.fundedBy}
-                    onChange={(e) => setFormData({...formData, fundedBy: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-                  >
-                    <option value="General Funds">General Funds (Overall)</option>
-                    <option value="Ticket Collection">Ticket Collection</option>
-                    <option value="Hundi / Donations">Hundi / Donations</option>
-                    <option value="Laddu Sales">Laddu Sales</option>
-                    <option value="Other">Other (Specify)</option>
-                  </select>
-                </div>
-
-                {formData.fundedBy === 'Other' && (
-                  <div className="animate-in slide-in-from-top-2">
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specify Source</label>
-                    <input 
-                      type="text" 
-                      value={formData.otherFundedBy}
-                      onChange={(e) => setFormData({...formData, otherFundedBy: e.target.value})}
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white" 
-                      placeholder="E.g., Special Grant"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description (Optional)</label>
-              <input 
-                type="text" 
-                value={formData.description}
-                onChange={(e) => setFormData({...formData, description: e.target.value})}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none bg-white dark:bg-gray-900 text-gray-900 dark:text-white" 
-                placeholder="Brief details about the transaction"
-              />
-            </div>
-
-          </div>
-          <div className="px-6 py-4 bg-gray-50 dark:bg-gray-900/50 flex justify-end gap-3 border-t border-gray-100 dark:border-gray-700">
-            <button onClick={() => setter(false)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800">Cancel</button>
-            <button 
-              onClick={() => handleSubmit(type)} 
-              className={`px-6 py-2 text-white rounded-lg font-bold shadow-md transition-colors ${
-                isIncome ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
-              }`}
-            >
-              Save {isIncome ? 'Income' : 'Expense'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const filteredLedger = useMemo(() => {
+    return smartFilterAndSort(ledger, deferredSearch, (row) => [
+      row.category,
+      row.description,
+      row.partyName,
+      row.fundedBy,
+      row.paymentMethod,
+      String(row.amount),
+      row.type,
+    ]);
+  }, [ledger, deferredSearch]);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] animate-in fade-in duration-300">
-      
-      {/* Header */}
-      <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="flex flex-col gap-4 animate-in fade-in duration-300 pb-8">
+      {/* Top Header & Navigation */}
+      <div className="bg-[#FFFFFF] dark:bg-[#361E1A] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Temple Financial Ledger</h2>
-          <p className="text-sm text-gray-500">Track all income, expenses, and current profit/loss</p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-[#49332C] dark:text-[#FAF7EF]">
+              Financial Ledgers & Expense Approvals
+            </h2>
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+              isAdmin ? 'bg-[#652D27] text-[#FAF7EF]' : 'bg-[#C69A45] text-[#49332C]'
+            }`}>
+              {isAdmin ? 'Temple Administrator' : 'Accountant Desk'}
+            </span>
+          </div>
+          <p className="text-xs text-[#49332C]/70 dark:text-[#FAF7EF]/70 mt-0.5">
+            {isAdmin 
+              ? 'Review pending accountant expense vouchers, authorize deductions, and inspect net temple balances.'
+              : 'Submit expense vouchers for Temple Administrator sign-off. Unapproved vouchers are not deducted.'}
+          </p>
         </div>
-        <div className="flex gap-3">
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* View Mode Toggle */}
+          <div className="flex bg-[#FAF7EF] dark:bg-[#2B1815] p-1 rounded-xl border border-[#EDE2CF] dark:border-[#C69A45]/30">
+            <button
+              onClick={() => { setActiveTab('approvals'); setCurrentPage(1); }}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeTab === 'approvals'
+                  ? 'bg-[#652D27] text-[#FAF7EF] shadow-sm'
+                  : 'text-[#49332C]/70 hover:text-[#652D27]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Expense Approvals
+              {expensesTelemetry.pendingCount > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 bg-[#9E2A2B] text-white text-[10px] rounded-full">
+                  {expensesTelemetry.pendingCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => { setActiveTab('ledger'); setCurrentPage(1); }}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeTab === 'ledger'
+                  ? 'bg-[#652D27] text-[#FAF7EF] shadow-sm'
+                  : 'text-[#49332C]/70 hover:text-[#652D27]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              General Ledger Book
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadAll}
+            className="flex items-center px-3 py-1.5 bg-[#FAF7EF] border border-[#EDE2CF] text-[#652D27] hover:border-[#C69A45] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
           <button 
             onClick={() => setShowExpenseModal(true)}
-            className="flex items-center px-4 py-2 bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 dark:bg-red-900/20 dark:border-red-800/50 dark:text-red-400 rounded-lg text-sm font-bold transition-colors"
+            className="flex items-center px-3.5 py-1.5 bg-[#9E2A2B] text-white rounded-xl text-xs font-bold hover:bg-[#7D2122] shadow-sm transition-all cursor-pointer"
           >
-            <ArrowUpRight className="w-4 h-4 mr-2" /> Record Expense
+            <ArrowUpRight className="w-3.5 h-3.5 mr-1.5" /> 
+            {isAdmin ? 'Record & Approve Expense' : 'Submit Expense Voucher'}
           </button>
           <button 
             onClick={() => setShowIncomeModal(true)}
-            className="flex items-center px-4 py-2 bg-green-600 text-white hover:bg-green-700 shadow-md rounded-lg text-sm font-bold transition-colors"
+            className="flex items-center px-3.5 py-1.5 bg-[#652D27] text-[#FAF7EF] rounded-xl text-xs font-bold hover:bg-[#49332C] shadow-sm transition-all cursor-pointer"
           >
-            <ArrowDownRight className="w-4 h-4 mr-2" /> Record Income
+            <ArrowDownRight className="w-3.5 h-3.5 mr-1.5 text-[#C69A45]" /> Record Income
           </button>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
-          <div className="flex justify-between items-start mb-2">
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Total Income</p>
-              <h3 className="text-3xl font-black text-gray-900 dark:text-white">₹{summary.totalIncome.toLocaleString()}</h3>
+      {/* Telemetry KPI Cards */}
+      {activeTab === 'approvals' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Pending Approval */}
+          <div className="bg-[#FFFFFF] dark:bg-[#361E1A] rounded-2xl p-4 shadow-sm border border-amber-300 dark:border-amber-700/50 border-t-4 border-t-amber-500">
+            <div className="flex justify-between items-start mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">
+                  Pending Admin Approval
+                </p>
+                <h3 className="text-xl font-black text-[#49332C] dark:text-[#FAF7EF] mt-0.5">
+                  ₹{expensesTelemetry.pendingAmount.toLocaleString('en-IN')}
+                </h3>
+              </div>
+              <div className="p-2 bg-amber-100 dark:bg-amber-900/40 text-amber-700 rounded-xl">
+                <Clock className="w-4 h-4" />
+              </div>
             </div>
-            <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-full text-green-600 dark:text-green-400">
-              <ArrowDownRight className="w-6 h-6" />
-            </div>
+            <p className="text-[11px] text-[#49332C]/70">
+              <span className="font-bold text-amber-700">{expensesTelemetry.pendingCount} vouchers</span> awaiting Temple Admin
+            </p>
           </div>
-          <p className="text-xs text-gray-500">Tickets, Donations, and Manual Income</p>
-        </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
-          <div className="flex justify-between items-start mb-2">
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Total Expenses</p>
-              <h3 className="text-3xl font-black text-gray-900 dark:text-white">₹{summary.totalExpense.toLocaleString()}</h3>
+          {/* Approved & Deducted */}
+          <div className="bg-[#FFFFFF] dark:bg-[#361E1A] rounded-2xl p-4 shadow-sm border border-emerald-300 dark:border-emerald-700/50 border-t-4 border-t-emerald-600">
+            <div className="flex justify-between items-start mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                  Approved & Deducted
+                </p>
+                <h3 className="text-xl font-black text-[#49332C] dark:text-[#FAF7EF] mt-0.5">
+                  ₹{expensesTelemetry.approvedAmount.toLocaleString('en-IN')}
+                </h3>
+              </div>
+              <div className="p-2 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 rounded-xl">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
             </div>
-            <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-full text-red-600 dark:text-red-400">
-              <ArrowUpRight className="w-6 h-6" />
-            </div>
+            <p className="text-[11px] text-[#49332C]/70">
+              <span className="font-bold text-emerald-700">{expensesTelemetry.approvedCount} vouchers</span> authorized in balance
+            </p>
           </div>
-          <p className="text-xs text-gray-500">Salaries, Purchases, and Manual Expenses</p>
-        </div>
 
-        <div className={`bg-gradient-to-br rounded-2xl p-6 shadow-md border ${
-          summary.netBalance >= 0 
-            ? 'from-emerald-500 to-green-600 border-green-600' 
-            : 'from-rose-500 to-red-600 border-red-600'
-        }`}>
-          <div className="flex justify-between items-start mb-2 text-white">
-            <div>
-              <p className="text-sm font-medium opacity-90 mb-1">Net Balance (Profit / Loss)</p>
-              <h3 className="text-3xl font-black">₹{Math.abs(summary.netBalance).toLocaleString()}</h3>
+          {/* Rejected Vouchers */}
+          <div className="bg-[#FFFFFF] dark:bg-[#361E1A] rounded-2xl p-4 shadow-sm border border-red-200 dark:border-red-900/40 border-t-4 border-t-red-500">
+            <div className="flex justify-between items-start mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-red-700">
+                  Rejected Vouchers
+                </p>
+                <h3 className="text-xl font-black text-[#49332C] dark:text-[#FAF7EF] mt-0.5">
+                  ₹{expensesTelemetry.rejectedAmount.toLocaleString('en-IN')}
+                </h3>
+              </div>
+              <div className="p-2 bg-red-100 dark:bg-red-900/40 text-red-700 rounded-xl">
+                <XCircle className="w-4 h-4" />
+              </div>
             </div>
-            <div className="p-3 bg-white/20 rounded-full backdrop-blur-sm">
-              <Wallet className="w-6 h-6" />
-            </div>
+            <p className="text-[11px] text-[#49332C]/70">
+              <span className="font-bold text-red-700">{expensesTelemetry.rejectedCount} vouchers</span> returned to accountant
+            </p>
           </div>
-          <p className="text-xs text-white/80 font-medium">
-            {summary.netBalance >= 0 ? '+ Overall Profit' : '- Overall Loss'}
-          </p>
-        </div>
-      </div>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm overflow-hidden min-h-0">
+          {/* Total Vouchers */}
+          <div className="bg-[#652D27] text-[#FAF7EF] rounded-2xl p-4 shadow-sm border border-[#C69A45]/40 border-t-4 border-t-[#C69A45]">
+            <div className="flex justify-between items-start mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#C69A45]">
+                  Total Expenses Logged
+                </p>
+                <h3 className="text-xl font-black mt-0.5">
+                  ₹{(expensesTelemetry.pendingAmount + expensesTelemetry.approvedAmount).toLocaleString('en-IN')}
+                </h3>
+              </div>
+              <div className="p-2 bg-[#FAF7EF]/10 text-[#C69A45] rounded-xl">
+                <Wallet className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-[11px] text-[#FAF7EF]/80">
+              {expensesTelemetry.totalExpensesCount} total expense vouchers
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="bg-[#FFFFFF] dark:bg-[#361E1A] rounded-2xl p-4 shadow-sm border border-[#EDE2CF] border-t-4 border-t-emerald-600">
+            <div className="flex justify-between items-center mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#49332C]/70">Total Net Income</p>
+                <h3 className="text-xl font-black text-emerald-700">₹{summary.totalIncome.toLocaleString('en-IN')}</h3>
+              </div>
+              <div className="p-2 bg-emerald-100 rounded-xl text-emerald-800">
+                <ArrowDownRight className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-[11px] text-[#49332C]/60">Tickets, Donations, Mandapam & Laddus</p>
+          </div>
+
+          <div className="bg-[#FFFFFF] dark:bg-[#361E1A] rounded-2xl p-4 shadow-sm border border-[#EDE2CF] border-t-4 border-t-red-600">
+            <div className="flex justify-between items-center mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#49332C]/70">Approved Deducted Expenses</p>
+                <h3 className="text-xl font-black text-red-700">₹{summary.totalExpense.toLocaleString('en-IN')}</h3>
+              </div>
+              <div className="p-2 bg-red-100 rounded-xl text-red-800">
+                <ArrowUpRight className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-[11px] text-[#49332C]/60">Only Temple Admin approved vouchers</p>
+          </div>
+
+          <div className="bg-[#652D27] text-[#FAF7EF] rounded-2xl p-4 shadow-sm border border-[#C69A45]/45">
+            <div className="flex justify-between items-center mb-1">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#C69A45]">Operating Treasury Balance</p>
+                <h3 className="text-xl font-black">₹{Math.abs(summary.netBalance).toLocaleString('en-IN')}</h3>
+              </div>
+              <div className="p-2 bg-[#FAF7EF] text-[#652D27] rounded-xl">
+                <Wallet className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-[11px] text-[#C69A45] font-semibold">
+              {summary.netBalance >= 0 ? '+ Treasury Surplus' : '- Treasury Deficit'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Main Table Container */}
+      <div className="bg-[#FFFFFF] dark:bg-[#361E1A] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-2xl shadow-sm overflow-hidden flex flex-col min-h-[400px]">
         
-        {/* Toolbar */}
-        <div className="p-4 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex flex-wrap gap-4 items-center justify-between">
-          <div className="flex gap-3 flex-1 items-center">
-            <div className="relative max-w-xs w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search description or vendor..."
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                className="w-full pl-10 pr-4 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-sm text-gray-900 dark:text-white"
-              />
-            </div>
-            
-            <select 
-              value={typeFilter}
-              onChange={(e) => { setTypeFilter(e.target.value as any); setCurrentPage(1); }}
-              className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-sm font-medium text-gray-700 dark:text-gray-300 outline-none"
-            >
-              <option value="ALL">All Entries</option>
-              <option value="INCOME">Income Only</option>
-              <option value="EXPENSE">Expense Only</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Data Grid with Loading, Empty, and Success states */}
-        <div className="flex-1 overflow-auto">
-          {isLoading ? (
-            <div className="p-6 space-y-4">
-              {[1, 2, 3, 4].map(i => (
-                <div key={i} className="flex items-center space-x-4 animate-pulse">
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
-                </div>
+        {/* Status Tabs & Search Toolbar */}
+        <div className="p-4 border-b border-[#EDE2CF] dark:border-[#C69A45]/20 flex flex-wrap justify-between items-center gap-3 bg-[#FAF7EF]/60 dark:bg-[#2B1815]/60">
+          {activeTab === 'approvals' ? (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'All', label: 'All Vouchers' },
+                { id: 'pending_approval', label: `Pending Approval (${expensesTelemetry.pendingCount})` },
+                { id: 'approved', label: `Approved (${expensesTelemetry.approvedCount})` },
+                { id: 'rejected', label: `Rejected (${expensesTelemetry.rejectedCount})` }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => { setExpenseStatusFilter(tab.id as any); setCurrentPage(1); }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    expenseStatusFilter === tab.id
+                      ? 'bg-[#652D27] text-[#FAF7EF] shadow-xs'
+                      : 'bg-white dark:bg-[#361E1A] text-[#49332C] dark:text-[#FAF7EF] border border-[#EDE2CF] hover:border-[#C69A45]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
             </div>
-          ) : ledger.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center p-8 text-center animate-in zoom-in-95 duration-300">
-              <div className="w-20 h-20 bg-gray-50 dark:bg-gray-900 rounded-full flex items-center justify-center mb-4">
-                <BookOpen className="h-10 w-10 text-gray-300 dark:text-gray-600" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">No Ledger Entries Found</h3>
-              <p className="text-sm text-gray-500 max-w-sm mb-6">No matching income or expenses found for this search.</p>
-            </div>
           ) : (
-            <div className="overflow-x-auto flex-1 h-full">
-              <table className="w-full text-left text-sm whitespace-nowrap min-w-max animate-in fade-in">
-                <thead className="bg-gray-50 dark:bg-gray-900/80 sticky top-0 text-gray-500 dark:text-gray-400 font-medium">
-                  <tr>
-                    <th className="px-6 py-3">Date</th>
-                    <th className="px-6 py-3">Type</th>
-                    <th className="px-6 py-3">Category</th>
-                    <th className="px-6 py-3">Description / Details</th>
-                    <th className="px-6 py-3">Party / Vendor</th>
-                    <th className="px-6 py-3 text-right">Credit (Income)</th>
-                    <th className="px-6 py-3 text-right">Debit (Expense)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {ledger.map((row) => (
-                  <tr key={row._id || row.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors">
-                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{new Date(row.date).toLocaleDateString()}</td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-1 rounded text-xs font-bold ${
-                        row.type === 'INCOME' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
-                        : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                      }`}>
-                        {row.type === 'INCOME' ? 'INCOME' : 'EXPENSE'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-gray-900 dark:text-white font-medium">{row.category}</td>
-                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400 truncate max-w-[200px]">
-                      {row.description || '-'}
-                      {row.type === 'EXPENSE' && row.fundedBy && (
-                        <div className="text-xs text-blue-600 dark:text-blue-400 mt-1 flex items-center">
-                          Funded by: {row.fundedBy}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{row.partyName || '-'}</td>
-                    <td className="px-6 py-4 text-right font-bold text-green-600">
-                      {row.type === 'INCOME' ? `+ ₹${row.amount.toLocaleString()}` : '-'}
-                    </td>
-                    <td className="px-6 py-4 text-right font-bold text-red-600">
-                      {row.type === 'EXPENSE' ? `- ₹${row.amount.toLocaleString()}` : '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="flex gap-2">
+              <select 
+                value={typeFilter}
+                onChange={(e) => { setTypeFilter(e.target.value as any); setCurrentPage(1); }}
+                className="h-8 px-2.5 border border-[#EDE2CF] rounded-xl bg-[#FFFFFF] text-xs font-semibold text-[#49332C] outline-none focus:border-[#652D27]"
+              >
+                <option value="ALL">All Entries</option>
+                <option value="INCOME">Income Only</option>
+                <option value="EXPENSE">Expense Only</option>
+              </select>
             </div>
           )}
+
+          <div className="w-full sm:w-72">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+              placeholder={activeTab === 'approvals' ? "Search voucher #, vendor, category..." : "Search ledger entries..."}
+              className="w-full px-3 py-1.5 text-xs rounded-xl border border-[#EDE2CF] focus:border-[#652D27] outline-none bg-white font-medium"
+            />
+          </div>
         </div>
 
-        {/* Pagination Footer */}
-        {!isLoading && ledger.length > 0 && (
-          <Pagination 
-            currentPage={currentPage}
-            totalItems={totalItems}
-            itemsPerPage={itemsPerPage}
-            onPageChange={setCurrentPage}
-          />
+        {/* Tab 1: Expense Approvals Table */}
+        {activeTab === 'approvals' ? (
+          <div className="flex-1 overflow-auto">
+            <table className="w-full text-xs text-left min-w-[850px]">
+              <thead className="bg-[#FAF7EF] dark:bg-[#2B1815] border-b border-[#EDE2CF] sticky top-0 text-[#652D27] dark:text-[#C69A45] font-bold">
+                <tr>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Voucher #</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Date</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Category</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Vendor / Payee</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Payment Mode</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px] text-right">Amount</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Status</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px] text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDE2CF]/70 dark:divide-[#C69A45]/20">
+                {isLoading ? (
+                  [...Array(5)].map((_, i) => (
+                    <tr key={i}>
+                      <td colSpan={8} className="px-4 py-3">
+                        <div className="h-4 bg-[#EDE2CF]/50 rounded animate-pulse" />
+                      </td>
+                    </tr>
+                  ))
+                ) : filteredExpenses.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-12 text-center text-[#49332C]/60">
+                      No expense vouchers found matching criteria.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredExpenses.map((exp) => {
+                    const isPending = exp.status === 'pending_approval';
+                    const isApproved = exp.status === 'approved';
+                    const isRejected = exp.status === 'rejected';
+
+                    return (
+                      <tr key={exp._id} className="hover:bg-[#FAF7EF]/70 transition-colors">
+                        <td className="px-4 py-3 font-mono font-bold text-[#652D27] dark:text-[#C69A45]">
+                          {exp.voucherNumber || 'EXP-TEMP'}
+                        </td>
+                        <td className="px-4 py-3 text-[#49332C]/75 whitespace-nowrap">
+                          {new Date(exp.date).toLocaleDateString()}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-[#49332C] dark:text-[#FAF7EF]">
+                            {exp.category}
+                          </span>
+                          {exp.description && (
+                            <p className="text-[11px] text-[#49332C]/60 truncate max-w-[180px]">{exp.description}</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-[#49332C]">
+                          {exp.vendorName || '-'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#FAF7EF] border border-[#EDE2CF] text-[#652D27]">
+                            {exp.paymentMethod}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-black text-sm text-[#49332C] dark:text-[#FAF7EF]">
+                          ₹{(Number(exp.amount) || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-4 py-3">
+                          {isPending && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                              <Clock className="w-3 h-3" /> Pending Admin
+                            </span>
+                          )}
+                          {isApproved && (
+                            <div>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <CheckCircle2 className="w-3 h-3" /> Approved
+                              </span>
+                              {exp.approvedByName && (
+                                <p className="text-[10px] text-emerald-700 mt-0.5 font-medium">
+                                  by {exp.approvedByName}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {isRejected && (
+                            <div>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-800 border border-red-300">
+                                <XCircle className="w-3 h-3" /> Rejected
+                              </span>
+                              {exp.rejectionReason && (
+                                <p className="text-[10px] text-red-600 mt-0.5 truncate max-w-[150px]">
+                                  {exp.rejectionReason}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          {isPending && isAdmin ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                onClick={() => handleApprove(exp._id, exp.voucherNumber)}
+                                className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1"
+                                title="Authorize and deduct from net temple operating funds"
+                              >
+                                <CheckCircle2 className="w-3 h-3" /> Approve
+                              </button>
+                              <button
+                                onClick={() => { setRejectingId(exp._id); setRejectionReason(''); }}
+                                className="px-2.5 py-1 bg-red-100 hover:bg-red-200 text-red-800 font-bold rounded-lg text-xs border border-red-300 transition-all cursor-pointer flex items-center gap-1"
+                                title="Reject with reason"
+                              >
+                                <XCircle className="w-3 h-3" /> Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setSelectedVoucher(exp)}
+                              className="p-1 text-[#C69A45] hover:text-[#652D27] hover:bg-[#FAF7EF] rounded"
+                              title="Inspect Details"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          /* Tab 2: General Ledger Table */
+          <div className="flex-1 overflow-auto">
+            <table className="w-full text-left text-xs whitespace-nowrap min-w-max">
+              <thead className="bg-[#FAF7EF] dark:bg-[#2B1815] border-b border-[#EDE2CF] sticky top-0 text-[#652D27] dark:text-[#C69A45] font-bold">
+                <tr>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Date</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Type</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Category</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Description</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Party / Vendor</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px] text-right">Credit (Income)</th>
+                  <th className="px-4 py-2.5 uppercase tracking-wider text-[11px] text-right">Debit (Expense)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDE2CF]/70">
+                {isLoading ? (
+                  [...Array(5)].map((_, i) => (
+                    <tr key={i}>
+                      <td colSpan={7} className="px-4 py-3">
+                        <div className="h-4 bg-[#EDE2CF]/50 rounded animate-pulse" />
+                      </td>
+                    </tr>
+                  ))
+                ) : filteredLedger.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center text-[#49332C]/60">
+                      No ledger entries found.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredLedger.map((row) => (
+                    <tr key={row._id || row.id} className="hover:bg-[#FAF7EF]/70 transition-colors">
+                      <td className="px-4 py-2.5 text-[#49332C]/75">{new Date(row.date).toLocaleDateString()}</td>
+                      <td className="px-4 py-2.5">
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          row.type === 'INCOME' ? 'bg-[#EDE2CF] text-[#652D27]' 
+                          : 'bg-[#FAF7EF] border border-[#EDE2CF] text-[#49332C]'
+                        }`}>
+                          {row.type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-[#49332C] dark:text-[#FAF7EF] font-semibold">{row.category}</td>
+                      <td className="px-4 py-2.5 text-[#49332C]/75 truncate max-w-[200px]">
+                        {row.description || '-'}
+                      </td>
+                      <td className="px-4 py-2.5 text-[#49332C]/80">{row.partyName || '-'}</td>
+                      <td className="px-4 py-2.5 text-right font-bold text-[#652D27]">
+                        {row.type === 'INCOME' ? `+ ₹${row.amount.toLocaleString('en-IN')}` : '-'}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-bold text-[#49332C]">
+                        {row.type === 'EXPENSE' ? `- ₹${row.amount.toLocaleString('en-IN')}` : '-'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
+
+        <Pagination 
+          currentPage={currentPage}
+          totalItems={totalItems}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setItemsPerPage}
+        />
       </div>
 
-      {showIncomeModal && renderModal('INCOME')}
-      {showExpenseModal && renderModal('EXPENSE')}
+      {/* Reject Modal with Reason Input */}
+      {rejectingId && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#361E1A] rounded-2xl p-6 max-w-md w-full shadow-2xl border border-red-300">
+            <h3 className="text-base font-bold text-red-700 flex items-center gap-2 mb-2">
+              <AlertTriangle className="w-5 h-5 text-red-600" />
+              Reject Expense Voucher
+            </h3>
+            <p className="text-xs text-[#49332C]/80 mb-4">
+              Please state why this expense voucher is being rejected so the accountant can revise or cancel it.
+            </p>
+            <textarea
+              rows={3}
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              placeholder="e.g. Missing official GST vendor bill / rate discrepancy..."
+              className="w-full p-3 text-xs border border-gray-300 rounded-xl focus:border-red-500 outline-none mb-4"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setRejectingId(null)}
+                className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleReject(rejectingId)}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-sm"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
+      {/* Expense / Income Submission Modal */}
+      {(showIncomeModal || showExpenseModal) && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className={`px-6 py-4 border-b flex justify-between items-center ${
+              showIncomeModal ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800' : 'bg-red-50 dark:bg-red-950/40 text-red-800'
+            }`}>
+              <h3 className="font-bold text-base flex items-center gap-2">
+                {showIncomeModal ? <ArrowDownRight className="w-5 h-5" /> : <ArrowUpRight className="w-5 h-5" />}
+                {showIncomeModal ? 'Record Direct Income' : isAdmin ? 'Record Approved Expense' : 'Submit Expense Voucher for Admin Approval'}
+              </h3>
+              <button onClick={() => { setShowIncomeModal(false); setShowExpenseModal(false); }} className="text-gray-400 hover:text-gray-600 font-bold">✕</button>
+            </div>
+
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {!showIncomeModal && (
+                <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+                  isAdmin ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}>
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isAdmin 
+                      ? 'As Temple Administrator, this expense voucher will be pre-approved immediately upon saving.' 
+                      : 'This voucher will require Temple Administrator approval before being deducted from net funds.'}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Amount (₹) *</label>
+                  <input 
+                    type="number" 
+                    value={formData.amount}
+                    onChange={(e) => setFormData({...formData, amount: e.target.value})}
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-xl focus:border-[#652D27] outline-none font-bold text-[#652D27]" 
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Date *</label>
+                  <input 
+                    type="date" 
+                    value={formData.date}
+                    onChange={(e) => setFormData({...formData, date: e.target.value})}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:border-[#652D27] outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Category *</label>
+                <select 
+                  value={formData.category}
+                  onChange={(e) => setFormData({...formData, category: e.target.value})}
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:border-[#652D27] outline-none bg-white"
+                >
+                  <option value="">-- Select Category --</option>
+                  {(showIncomeModal ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+                    {showIncomeModal ? 'Received From' : 'Vendor / Payee Name'}
+                  </label>
+                  <input 
+                    type="text" 
+                    value={formData.sourceOrVendor}
+                    onChange={(e) => setFormData({...formData, sourceOrVendor: e.target.value})}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:border-[#652D27] outline-none" 
+                    placeholder={showIncomeModal ? 'e.g. Trust Board' : 'e.g. Sri Balaji Electricals'}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Payment Method</label>
+                  <select 
+                    value={formData.paymentMethod}
+                    onChange={(e) => setFormData({...formData, paymentMethod: e.target.value})}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:border-[#652D27] outline-none bg-white"
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="Bank Transfer">Bank Transfer / UPI</option>
+                    <option value="Cheque">Cheque</option>
+                  </select>
+                </div>
+              </div>
+
+              {!showIncomeModal && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Funded By</label>
+                  <select 
+                    value={formData.fundedBy}
+                    onChange={(e) => setFormData({...formData, fundedBy: e.target.value})}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:border-[#652D27] outline-none bg-white"
+                  >
+                    <option value="General Funds">General Funds (Overall Treasury)</option>
+                    <option value="Ticket Collection">Ticket Collection</option>
+                    <option value="Hundi / Donations">Hundi / Donations</option>
+                    <option value="Laddu Sales">Laddu Sales</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Description / Bill Notes</label>
+                <input 
+                  type="text" 
+                  value={formData.description}
+                  onChange={(e) => setFormData({...formData, description: e.target.value})}
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:border-[#652D27] outline-none" 
+                  placeholder="e.g. Bill #512 for festival lighting generator fuel"
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 flex justify-end gap-3 border-t border-gray-100">
+              <button 
+                onClick={() => { setShowIncomeModal(false); setShowExpenseModal(false); }}
+                className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={() => handleSubmit(showIncomeModal ? 'INCOME' : 'EXPENSE')}
+                className={`px-5 py-2 text-white rounded-xl text-xs font-bold shadow-sm transition-all ${
+                  showIncomeModal ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-red-700 hover:bg-red-800'
+                }`}
+              >
+                {showIncomeModal ? 'Confirm & Record Income' : isAdmin ? 'Record & Authorize Expense' : 'Submit Voucher for Approval'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

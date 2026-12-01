@@ -6,7 +6,7 @@ interface User {
   lastName: string;
   email: string;
   role?: any;
-  templeId?: string;
+  templeId?: any;
 }
 
 interface AuthState {

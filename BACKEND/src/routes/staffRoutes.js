@@ -5,6 +5,10 @@ const { protect } = require('../middlewares/authMiddleware');
 
 router.use(protect);
 
+router.route('/attendance')
+  .get(staffController.getAttendance)
+  .post(staffController.markAttendance);
+
 router
   .route('/')
   .get(staffController.getStaff)
@@ -13,6 +17,7 @@ router
 router
   .route('/:id')
   .get(staffController.getStaffById)
-  .put(staffController.updateStaff);
+  .put(staffController.updateStaff)
+  .delete(staffController.deleteStaff);
 
 module.exports = router;

@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Plus, Edit2, Trash2, X, Check } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
+import { Plus, Edit2, Trash2, X } from 'lucide-react';
 import { useMasterDataStore } from '../../store/masterDataStore';
 import Pagination from '../common/Pagination';
+import ListToolbar from '../common/ListToolbar';
+import { smartFilterAndSort } from '../../utils/smartSearch';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export interface FieldSchema {
   key: string;
@@ -31,20 +34,27 @@ export default function MasterDataGrid({ config }: Props) {
 
   const [data, setData] = useState<any[]>(activeData);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredQuery = useDeferredValue(searchQuery);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [formData, setFormData] = useState<any>({});
   
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  const reloadData = useCallback(() => {
+    setData(globalData[config.id] || config.initialData);
+  }, [config.id, config.initialData, globalData]);
 
   // Reset data when config changes (switching modules)
   useEffect(() => {
-    setData(globalData[config.id] || config.initialData);
+    reloadData();
     setSearchQuery('');
     setCurrentPage(1);
-  }, [config.id, globalData]);
+  }, [reloadData]);
+
+  useRealtimeSync(reloadData);
 
   // Sync local state changes to global store
   const syncToGlobal = (newData: any[]) => {
@@ -52,16 +62,14 @@ export default function MasterDataGrid({ config }: Props) {
     updateData(config.id, newData);
   };
 
-  const filteredData = data.filter((item) => {
-    if (!searchQuery) return true;
-    return Object.values(item).some((val) => 
-      String(val).toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  });
+  const filteredData = useMemo(
+    () => smartFilterAndSort(data, deferredQuery, (item) => config.fields.map((f) => item[f.key])),
+    [data, deferredQuery, config.fields]
+  );
 
-  const paginatedData = filteredData.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+  const paginatedData = useMemo(
+    () => filteredData.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [filteredData, currentPage, itemsPerPage]
   );
 
   const handleAdd = () => {
@@ -99,76 +107,73 @@ export default function MasterDataGrid({ config }: Props) {
   };
 
   return (
-    <div className="flex flex-col h-full animate-in fade-in duration-300">
-      <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="flex flex-col h-full animate-in fade-in duration-300 gap-3">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-[#FFFFFF] dark:bg-[#361E1A] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-xl px-4 py-3 shadow-xs">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{config.title}</h2>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">{config.description}</p>
+          <h2 className="text-base sm:text-lg font-bold text-[#49332C] dark:text-[#FAF7EF]">{config.title}</h2>
+          <p className="text-[#49332C]/70 dark:text-[#FAF7EF]/70 text-xs">{config.description}</p>
         </div>
         
-        <div className="flex items-center gap-3 w-full sm:w-auto mt-4 sm:mt-0">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full pl-9 pr-4 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-sm dark:text-white"
-            />
-          </div>
-          <button 
-            onClick={handleAdd}
-            className="flex items-center px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors text-sm font-bold shadow-sm whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4 sm:mr-2" /> <span className="hidden sm:inline">Add New</span>
-          </button>
-        </div>
+        <button 
+          onClick={handleAdd}
+          className="flex items-center px-3.5 py-2 bg-[#652D27] text-[#FAF7EF] rounded-lg hover:bg-[#49332C] transition-colors text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5 mr-1.5 text-[#C69A45]" /> Add New
+        </button>
       </div>
 
-      <div className="flex-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm flex flex-col min-h-0 overflow-hidden">
+      <div className="flex-1 bg-[#FFFFFF] dark:bg-[#361E1A] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-xl shadow-xs flex flex-col min-h-0 overflow-hidden">
+        <ListToolbar
+          searchQuery={searchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val);
+            setCurrentPage(1);
+          }}
+          placeholder={`Fuzzy search ${config.title.toLowerCase()}...`}
+          onRefresh={reloadData}
+          totalCount={data.length}
+          filteredCount={filteredData.length}
+        />
+
         <div className="overflow-x-auto flex-1">
-          <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-            <thead className="bg-gray-50 dark:bg-gray-900/50 sticky top-0 z-10 text-gray-500 dark:text-gray-400 font-medium">
+          <table className="w-full text-left text-xs whitespace-nowrap min-w-max">
+            <thead className="bg-[#FAF7EF] dark:bg-[#2B1815] sticky top-0 z-10 text-[#652D27] dark:text-[#C69A45] font-bold">
               <tr>
                 {config.fields.map(field => (
-                  <th key={field.key} className="px-6 py-3 border-b border-gray-200 dark:border-gray-700">{field.label}</th>
+                  <th key={field.key} className="px-4 py-2.5 border-b border-[#EDE2CF] dark:border-[#C69A45]/25 uppercase tracking-wider text-[11px]">{field.label}</th>
                 ))}
-                <th className="px-6 py-3 border-b border-gray-200 dark:border-gray-700 text-right">Actions</th>
+                <th className="px-4 py-2.5 border-b border-[#EDE2CF] dark:border-[#C69A45]/25 text-right uppercase tracking-wider text-[11px]">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody className="divide-y divide-[#EDE2CF]/70 dark:divide-[#C69A45]/20">
               {paginatedData.length === 0 ? (
                 <tr>
-                  <td colSpan={config.fields.length + 1} className="px-6 py-12 text-center text-gray-500">
+                  <td colSpan={config.fields.length + 1} className="px-4 py-10 text-center text-[#49332C]/60">
                     No records found.
                   </td>
                 </tr>
               ) : (
                 paginatedData.map(item => (
-                  <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                  <tr key={item.id} className="hover:bg-[#FAF7EF]/70 dark:hover:bg-[#2B1815]/50 transition-colors">
                     {config.fields.map(field => (
-                      <td key={field.key} className="px-6 py-4 text-gray-900 dark:text-gray-100">
+                      <td key={field.key} className="px-4 py-2.5 text-[#49332C] dark:text-[#FAF7EF]">
                         {field.type === 'boolean' ? (
                           item[field.key] ? (
-                            <span className="px-2 py-1 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-xs font-medium">Active</span>
+                            <span className="px-2 py-0.5 bg-[#EDE2CF] text-[#652D27] rounded-full text-[11px] font-bold">Active</span>
                           ) : (
-                            <span className="px-2 py-1 bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 rounded text-xs font-medium">Inactive</span>
+                            <span className="px-2 py-0.5 bg-[#FAF7EF] border border-[#EDE2CF] text-[#49332C]/70 rounded-full text-[11px] font-medium">Inactive</span>
                           )
                         ) : (
                           item[field.key]
                         )}
                       </td>
                     ))}
-                    <td className="px-6 py-4 text-right">
-                      <button onClick={() => handleEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg mr-2 transition-colors">
-                        <Edit2 className="w-4 h-4" />
+                    <td className="px-4 py-2.5 text-right">
+                      <button onClick={() => handleEdit(item)} className="p-1.5 text-[#C69A45] hover:text-[#652D27] hover:bg-[#FAF7EF] rounded-lg mr-1 transition-colors">
+                        <Edit2 className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => handleDelete(item.id)} className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors">
-                        <Trash2 className="w-4 h-4" />
+                      <button onClick={() => handleDelete(item.id)} className="p-1.5 text-[#652D27] hover:bg-[#FAF7EF] rounded-lg transition-colors">
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
@@ -183,6 +188,7 @@ export default function MasterDataGrid({ config }: Props) {
           totalItems={filteredData.length}
           itemsPerPage={itemsPerPage}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setItemsPerPage}
         />
       </div>
 

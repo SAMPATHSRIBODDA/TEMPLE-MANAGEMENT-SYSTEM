@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../services/api';
 import { Search, Plus, Loader2, Edit } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { TableSkeleton } from '../../components/common/TableSkeleton';
+import { EmptyState } from '../../components/common/EmptyState';
 
 export const StaffList = () => {
   const navigate = useNavigate();
@@ -49,8 +51,8 @@ export const StaffList = () => {
 
         <div className="overflow-x-auto flex-1">
           {isLoading ? (
-            <div className="p-10 flex justify-center">
-              <Loader2 className="animate-spin text-primary h-8 w-8" />
+            <div className="p-4">
+              <TableSkeleton rows={6} columns={6} />
             </div>
           ) : (
             <table className="w-full text-left border-collapse min-w-[800px]">
@@ -91,8 +93,11 @@ export const StaffList = () => {
                 ))}
                 {data?.data?.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-gray-500">
-                      No staff members found.
+                    <td colSpan={6} className="px-5 py-8">
+                      <EmptyState
+                        title="No staff members found"
+                        description={search ? "No staff records match your search query." : "No staff members registered in the system yet."}
+                      />
                     </td>
                   </tr>
                 )}

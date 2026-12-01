@@ -7,7 +7,7 @@ import { useTheme, Button } from 'react-native-paper';
 import { Text } from '../../components/Text';
 import { ms, vs } from '../../utils/responsive';
 
-type Props = NativeStackScreenProps<OnboardingStackParamList, 'Welcome'>;
+type Props = any;
 
 export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
   const theme = useTheme();
@@ -17,7 +17,7 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.content}>
         <Text variant="h1" align="center" style={styles.title} color={theme.colors.primary}>
-          Welcome to TempleApp
+          Welcome to TIRTHA
         </Text>
         <Text variant="body1" align="center" style={styles.subtitle}>
           Discover and connect with your favorite temples. Book darshans, sevas, and make donations all in one seamless experience.

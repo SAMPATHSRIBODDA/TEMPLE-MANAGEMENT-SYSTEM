@@ -24,16 +24,16 @@ export default function CookiePolicyPage() {
             </motion.div>
           </div>
         </section>
-        <section className="py-14 bg-white">
+        <section className="py-14 bg-background">
           <div className="container mx-auto px-4 md:px-8 max-w-3xl">
             <Section title="1. What Are Cookies">
-              <p>Cookies are small text files placed on your device when you visit a website. They are widely used to make websites function efficiently and to provide information to site owners. TempleSphere uses cookies and similar tracking technologies (web beacons, pixels) to operate and improve our Services.</p>
+              <p>Cookies are small text files placed on your device when you visit a website. They are widely used to make websites function efficiently and to provide information to site owners. TIRTHA uses cookies and similar tracking technologies (web beacons, pixels) to operate and improve our Services.</p>
             </Section>
             <Section title="2. Types of Cookies We Use">
               <p><strong>Strictly Necessary Cookies:</strong> These are essential for the platform to function. They enable core features such as user authentication, session management, and security. These cannot be disabled.</p>
               <p><strong>Performance Cookies:</strong> These collect anonymous information about how visitors use our platform — which pages are visited most, error messages encountered — helping us improve the user experience. We use tools such as Google Analytics for this purpose.</p>
               <p><strong>Functional Cookies:</strong> These remember your preferences such as language settings, dashboard layouts, and notification preferences to provide a personalised experience.</p>
-              <p><strong>Marketing Cookies:</strong> Where you have consented, we use cookies to display relevant marketing about TempleSphere on third-party platforms. You may opt out of these at any time.</p>
+              <p><strong>Marketing Cookies:</strong> Where you have consented, we use cookies to display relevant marketing about TIRTHA on third-party platforms. You may opt out of these at any time.</p>
             </Section>
             <Section title="3. Cookie Duration">
               <p>Session cookies are temporary and expire when you close your browser. Persistent cookies remain on your device for a defined period (typically 30 days to 1 year depending on purpose) or until you delete them manually.</p>
@@ -43,16 +43,16 @@ export default function CookiePolicyPage() {
             </Section>
             <Section title="5. Managing Cookies">
               <p>You can control and delete cookies through your browser settings. Most browsers allow you to: view cookies stored on your device; delete cookies on exit or manually; block all or certain cookies from specific sites.</p>
-              <p>Note: Disabling strictly necessary cookies will prevent you from logging into the TempleSphere platform. Performance and functional cookies can be disabled with minimal impact on core functionality.</p>
+              <p>Note: Disabling strictly necessary cookies will prevent you from logging into the TIRTHA platform. Performance and functional cookies can be disabled with minimal impact on core functionality.</p>
             </Section>
             <Section title="6. Cookie Consent">
-              <p>On your first visit to the TempleSphere website, you will be presented with a cookie consent banner. By clicking "Accept All", you consent to our use of all cookie categories described above. You may click "Manage Preferences" to select which categories you consent to.</p>
+              <p>On your first visit to the TIRTHA website, you will be presented with a cookie consent banner. By clicking "Accept All", you consent to our use of all cookie categories described above. You may click "Manage Preferences" to select which categories you consent to.</p>
             </Section>
             <Section title="7. Changes to This Policy">
               <p>We may update this Cookie Policy to reflect changes in technology or law. We will notify you of material changes via a notice on our website or by email.</p>
             </Section>
             <Section title="8. Contact">
-              <p>For cookie-related queries: privacy@templesphere.in</p>
+              <p>For cookie-related queries: privacy@tirtha.in</p>
             </Section>
           </div>
         </section>

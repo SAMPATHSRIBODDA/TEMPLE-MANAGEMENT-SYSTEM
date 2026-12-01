@@ -1,10 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Lock, FileText, CheckCircle, Calculator, Info } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Lock, FileText, CheckCircle, Calculator, Info, RefreshCw, HandCoins, History, AlertTriangle } from 'lucide-react';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 
 export default function ShiftManagement() {
   const logout = useAuthStore((state) => state.logout);
+  const user = useAuthStore((state) => state.user);
+  const isAccountantOrAdmin = ['Accountant', 'Temple Admin', 'Super Admin'].includes(user?.role?.name || '');
+
+  const [activeTab, setActiveTab] = useState<'current' | 'history'>('current');
   const [shift, setShift] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [openingBalanceInput, setOpeningBalanceInput] = useState('');
@@ -12,11 +17,15 @@ export default function ShiftManagement() {
   const [discrepancyReason, setDiscrepancyReason] = useState('');
   const [isClosing, setIsClosing] = useState(false);
 
-  useEffect(() => {
-    fetchCurrentShift();
-  }, []);
+  // Settlement history state
+  const [settlementHistory, setSettlementHistory] = useState<any[]>([]);
+  const [isSettlingId, setIsSettlingId] = useState<string | null>(null);
 
-  const fetchCurrentShift = async () => {
+  // Unclosed previous shifts check
+  const [unclosedShifts, setUnclosedShifts] = useState<any[]>([]);
+  const [isClosingForgottenId, setIsClosingForgottenId] = useState<string | null>(null);
+
+  const fetchCurrentShift = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await api.get('/shifts/current');
@@ -28,18 +37,78 @@ export default function ShiftManagement() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const handleOpenShift = async () => {
-    if (!openingBalanceInput) return;
+  const fetchSettlementHistory = useCallback(async () => {
     try {
-      const res = await api.post('/shifts/open', { openingBalance: Number(openingBalanceInput) });
-      if (res.data.success) {
-        fetchCurrentShift();
-        window.dispatchEvent(new Event('shiftUpdated'));
+      const res = await api.get('/shifts/settlement-history');
+      if (res.data.success && Array.isArray(res.data.data)) {
+        setSettlementHistory(res.data.data);
       }
     } catch (err) {
-      console.error('Failed to open shift:', err);
+      console.error('Failed to fetch settlement history:', err);
+    }
+  }, []);
+
+  const fetchUnclosedShifts = useCallback(async () => {
+    try {
+      const res = await api.get('/shifts/unclosed-check');
+      if (res.data?.success && res.data?.hasUnclosed) {
+        setUnclosedShifts(res.data.data);
+      } else {
+        setUnclosedShifts([]);
+      }
+    } catch (err) {
+      console.warn('Failed to check unclosed shifts:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCurrentShift();
+    fetchUnclosedShifts();
+    if (isAccountantOrAdmin) {
+      fetchSettlementHistory();
+    }
+  }, [fetchCurrentShift, fetchUnclosedShifts, fetchSettlementHistory, isAccountantOrAdmin]);
+
+  useRealtimeSync(
+    () => {
+      fetchCurrentShift();
+      fetchUnclosedShifts();
+      if (isAccountantOrAdmin) fetchSettlementHistory();
+    },
+    ['shifts', 'transactions', 'tickets', 'donations']
+  );
+
+  const handleOpenShift = async () => {
+    try {
+      const res = await api.post('/shifts/open', { openingBalance: Number(openingBalanceInput) || 0 });
+      if (res.data.success) {
+        fetchCurrentShift();
+        fetchUnclosedShifts();
+        window.dispatchEvent(new Event('shiftUpdated'));
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to open shift');
+    }
+  };
+
+  const handleForceCloseShift = async (shiftId: string) => {
+    setIsClosingForgottenId(shiftId);
+    try {
+      const res = await api.post(`/shifts/${shiftId}/force-close`, {
+        notes: 'Closed and reconciled before starting new day operations',
+      });
+      if (res.data?.success) {
+        alert('Previous day shift closed and settled successfully.');
+        fetchUnclosedShifts();
+        fetchCurrentShift();
+        if (isAccountantOrAdmin) fetchSettlementHistory();
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to close previous day shift');
+    } finally {
+      setIsClosingForgottenId(null);
     }
   };
 
@@ -63,7 +132,7 @@ export default function ShiftManagement() {
       if (res.data.success) {
         setShift(res.data.data);
         window.dispatchEvent(new Event('shiftUpdated'));
-        alert('Shift submitted for verification. You will now be logged out.');
+        alert('Shift submitted for verification and cash settlement. You will now be logged out.');
         logout();
       }
     } catch (err) {
@@ -73,185 +142,373 @@ export default function ShiftManagement() {
     }
   };
 
+  const handleVerifyAndSettle = async (shiftId: string) => {
+    setIsSettlingId(shiftId);
+    try {
+      const res = await api.post(`/shifts/${shiftId}/verify`);
+      if (res.data.success) {
+        alert('Cash handover accepted and settled successfully.');
+        fetchSettlementHistory();
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to settle shift.');
+    } finally {
+      setIsSettlingId(null);
+    }
+  };
+
   if (isLoading) {
     return <div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div></div>;
   }
 
-  // If shift is pending verification
-  if (shift && shift.status === 'Pending Verification') {
-    return (
-      <div className="flex flex-col items-center justify-center h-full animate-in fade-in max-w-md mx-auto">
-        <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 w-full text-center">
-          <div className="w-16 h-16 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <CheckCircle className="w-8 h-8" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Shift Submitted</h2>
-          <p className="text-gray-500 mb-8">Your cash count has been submitted. Waiting for the Accountant to verify and accept the cash.</p>
-          <button
-            onClick={logout}
-            className="w-full py-4 bg-gray-900 hover:bg-gray-800 text-white font-bold rounded-xl transition-colors"
-          >
-            Log Out Now
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // If no open shift
-  if (!shift || shift.status === 'Closed' || shift.status === 'Verified') {
-    return (
-      <div className="flex flex-col items-center justify-center h-full animate-in fade-in max-w-md mx-auto">
-        <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 w-full text-center">
-          <div className="w-16 h-16 bg-orange-100 dark:bg-orange-900/30 text-orange-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Lock className="w-8 h-8" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Open Your Shift</h2>
-          <p className="text-gray-500 mb-8">You must declare your opening float (cash in drawer) before you can start selling tickets.</p>
-          
-          <div className="text-left mb-6">
-            <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Opening Float Amount (₹)</label>
-            <input
-              type="number"
-              value={openingBalanceInput}
-              onChange={(e) => setOpeningBalanceInput(e.target.value)}
-              placeholder="e.g. 5000"
-              className="w-full text-xl font-bold p-4 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700 focus:ring-2 focus:ring-orange-500 outline-none"
-            />
-          </div>
-          <button
-            onClick={handleOpenShift}
-            disabled={!openingBalanceInput}
-            className="w-full py-4 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl disabled:opacity-50 transition-colors"
-          >
-            Start Shift
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // If shift is Open
   return (
-    <div className="max-w-6xl mx-auto h-full flex flex-col animate-in fade-in">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Daily Closing & Cash Management</h2>
-        <p className="text-gray-500">Reconcile your physical cash with the system before closing your shift.</p>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Left Side - System Summary */}
-        <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm flex flex-col">
-          <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-gray-400" />
-            <h3 className="font-bold text-gray-900 dark:text-white">System Collection Summary</h3>
-          </div>
-          
-          <div className="p-6 space-y-6 flex-1">
-            <div className="flex justify-between items-center p-4 bg-gray-50 dark:bg-gray-700/30 rounded-xl border border-gray-100 dark:border-gray-600">
-              <span className="text-gray-600 dark:text-gray-400 font-medium">Opening Balance (Float)</span>
-              <span className="font-mono font-bold text-lg">₹{(shift.openingBalance || 0).toLocaleString()}</span>
-            </div>
-            
-            <div className="flex justify-between items-center px-4">
-              <span className="text-gray-600 dark:text-gray-400 font-medium">Total Cash Sales</span>
-              <span className="font-mono font-bold text-lg text-green-600">+ ₹{(shift.systemCashSales || 0).toLocaleString()}</span>
-            </div>
-
-            <div className="flex justify-between items-center p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800">
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
-                <span className="font-bold text-blue-900 dark:text-blue-100">Expected Cash in Drawer</span>
-              </div>
-              <span className="font-black text-2xl text-blue-700 dark:text-blue-400">₹{(shift.expectedCash || 0).toLocaleString()}</span>
-            </div>
-
-            <div className="flex justify-between items-center px-4 pt-4 border-t border-gray-100 dark:border-gray-700">
-              <span className="text-gray-500 font-medium">Total Online / UPI</span>
-              <span className="font-mono font-bold text-gray-600 dark:text-gray-300">₹{(shift.systemOnlineSales || 0).toLocaleString()}</span>
-            </div>
-          </div>
-          
-          <div className="bg-gray-900 text-white p-6 flex justify-between items-center mt-auto">
-            <span className="font-bold">Shift Total Revenue</span>
-            <span className="font-black text-2xl text-green-400">₹{((shift.systemCashSales || 0) + (shift.systemOnlineSales || 0)).toLocaleString()}</span>
-          </div>
+    <div className="max-w-6xl mx-auto h-full flex flex-col animate-in fade-in space-y-4">
+      {/* Top Header & Tab Selector */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#EDE2CF]">
+        <div>
+          <h2 className="text-xl font-bold text-[#49332C]">Counter Shift & Settlement Management</h2>
+          <p className="text-xs text-[#49332C]/70">Daily terminal shift settlement, drawer cash balancing, and handover to Accountant/Admin.</p>
         </div>
 
-        {/* Right Side - Physical Reconciliation */}
-        <div className="flex flex-col gap-6">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex items-center gap-2">
-              <Lock className="w-5 h-5 text-orange-500" />
-              <h3 className="font-bold text-gray-900 dark:text-white">Cash Reconciliation</h3>
+        {isAccountantOrAdmin && (
+          <div className="inline-flex rounded-lg border border-[#EDE2CF] p-0.5 bg-[#FAF7EF] text-xs font-semibold">
+            <button
+              onClick={() => setActiveTab('current')}
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'current' ? 'bg-[#652D27] text-[#FAF7EF] shadow-xs' : 'text-[#49332C]/70'
+              }`}
+            >
+              <Calculator className="w-3.5 h-3.5" /> Active Shift
+            </button>
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'history' ? 'bg-[#652D27] text-[#FAF7EF] shadow-xs' : 'text-[#49332C]/70'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" /> Settlement & Handover History
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* UNCLOSED PREVIOUS SHIFT WARNING ALERT */}
+      {unclosedShifts.length > 0 && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 shadow-xs animate-in fade-in space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-amber-100 text-amber-900 rounded-xl">
+                <AlertTriangle className="w-6 h-6 text-amber-700" />
+              </div>
+              <div>
+                <h3 className="font-bold text-[#652D27] text-sm sm:text-base">
+                  ⚠️ Previous Date Counter Shift Unclosed Alert!
+                </h3>
+                <p className="text-xs text-[#49332C]/80 mt-0.5">
+                  An unclosed counter shift from a previous date was detected. Before beginning today, please reconcile and close the previous shift.
+                </p>
+              </div>
             </div>
-            
-            <div className="p-6">
-              <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Physical Cash Counted (₹)</label>
-              <input
-                type="number"
-                value={physicalCashCounted}
-                onChange={(e) => setPhysicalCashCounted(e.target.value)}
-                placeholder="0"
-                className="w-full text-center text-4xl font-black p-8 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 focus:ring-2 focus:ring-orange-500 outline-none mb-6"
-              />
-              
-              {physicalCashCounted !== '' && Number(physicalCashCounted) !== (shift.expectedCash || 0) && (
-                <div className="mb-6 animate-in slide-in-from-top-2">
-                  <label className="block text-sm font-bold text-red-600 dark:text-red-400 mb-2">
-                    Discrepancy Reason Required
-                  </label>
-                  <p className="text-xs text-gray-500 mb-2">You counted ₹{Number(physicalCashCounted).toLocaleString()} but system expects ₹{(shift.expectedCash || 0).toLocaleString()}.</p>
-                  <textarea
-                    value={discrepancyReason}
-                    onChange={(e) => setDiscrepancyReason(e.target.value)}
-                    placeholder="Explain why the cash does not match..."
-                    className="w-full p-4 border border-red-300 dark:border-red-800 rounded-xl bg-red-50 dark:bg-red-900/10 focus:ring-2 focus:ring-red-500 outline-none resize-none h-24"
-                  />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+            {unclosedShifts.map((us) => (
+              <div key={us._id} className="bg-white p-3.5 rounded-xl border border-amber-200 shadow-xs flex flex-col justify-between gap-3">
+                <div className="space-y-1 text-xs">
+                  <div className="flex justify-between items-center font-bold">
+                    <span className="text-[#652D27]">Shift Date: {us.shiftDate}</span>
+                    <span className="text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full text-[10px]">Unclosed Shift</span>
+                  </div>
+                  <div className="text-[#49332C]/80">Cashier on Duty: <span className="font-bold text-[#49332C]">{us.staffName}</span></div>
+                  <div className="flex justify-between items-center pt-1 border-t border-amber-100">
+                    <span className="text-[#49332C]/70">Cash Sales: <b className="text-emerald-700">₹{us.systemCashSales?.toLocaleString()}</b></span>
+                    <span className="text-[#49332C]/70">Online: <b className="text-blue-700">₹{us.systemOnlineSales?.toLocaleString()}</b></span>
+                  </div>
+                  <div className="text-right font-bold text-sm text-[#652D27]">
+                    Total Collected: ₹{us.totalRevenue?.toLocaleString()}
+                  </div>
                 </div>
-              )}
-              
-              <button
-                onClick={handleCloseShift}
-                disabled={!physicalCashCounted || isClosing || (Number(physicalCashCounted) !== (shift.expectedCash || 0) && !discrepancyReason)}
-                className="w-full py-4 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
-              >
-                {isClosing ? 'Closing Shift...' : (
-                  <>
-                    <Lock className="w-5 h-5" />
-                    Generate Shift Closing Report
-                  </>
+
+                <button
+                  onClick={() => handleForceCloseShift(us._id)}
+                  disabled={isClosingForgottenId === us._id}
+                  className="w-full py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-lg text-xs cursor-pointer shadow-xs disabled:opacity-50"
+                >
+                  {isClosingForgottenId === us._id ? 'Closing Shift...' : 'Reconcile & Close This Shift'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'history' && isAccountantOrAdmin ? (
+        /* Settlement & Handover History View for Accountant & Admin */
+        <div className="bg-white rounded-xl border border-[#EDE2CF] p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-[#49332C] text-base">Cash Handover & Settlement Register</h3>
+              <p className="text-xs text-[#49332C]/70">Audit cash amounts collected by counter cashiers and accept handover into treasury.</p>
+            </div>
+            <button
+              onClick={fetchSettlementHistory}
+              className="px-3 py-1.5 rounded-lg bg-[#652D27] text-[#FAF7EF] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#C69A45]" /> Refresh Register
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-[#EDE2CF] text-xs">
+              <thead className="bg-[#FAF7EF]">
+                <tr>
+                  <th className="px-3.5 py-2.5 text-left font-bold text-[#652D27]">Date & Time</th>
+                  <th className="px-3.5 py-2.5 text-left font-bold text-[#652D27]">Counter Cashier</th>
+                  <th className="px-3.5 py-2.5 text-right font-bold text-[#652D27]">Opening Float</th>
+                  <th className="px-3.5 py-2.5 text-right font-bold text-[#652D27]">Cash Sales</th>
+                  <th className="px-3.5 py-2.5 text-right font-bold text-[#652D27]">Online Sales</th>
+                  <th className="px-3.5 py-2.5 text-right font-bold text-[#652D27]">Counted Cash</th>
+                  <th className="px-3.5 py-2.5 text-center font-bold text-[#652D27]">Status</th>
+                  <th className="px-3.5 py-2.5 text-right font-bold text-[#652D27]">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDE2CF]/60 bg-white">
+                {settlementHistory.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-[#49332C]/60">
+                      No shift settlement records found.
+                    </td>
+                  </tr>
+                ) : (
+                  settlementHistory.map((s) => (
+                    <tr key={s._id} className="hover:bg-[#FAF7EF]/60">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="font-semibold text-[#49332C]">
+                          {new Date(s.startTime).toLocaleDateString()}
+                        </div>
+                        <div className="text-[10px] text-[#49332C]/60">
+                          {new Date(s.startTime).toLocaleTimeString()} - {s.endTime ? new Date(s.endTime).toLocaleTimeString() : 'Active'}
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-semibold text-[#49332C]">
+                        {s.userId?.firstName} {s.userId?.lastName || ''}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono">₹{s.openingBalance?.toLocaleString()}</td>
+                      <td className="px-3.5 py-2.5 text-right font-mono text-emerald-700 font-semibold">₹{s.systemCashSales?.toLocaleString()}</td>
+                      <td className="px-3.5 py-2.5 text-right font-mono text-blue-700 font-semibold">₹{s.systemOnlineSales?.toLocaleString()}</td>
+                      <td className="px-3.5 py-2.5 text-right font-mono font-bold text-[#652D27]">₹{s.physicalCashCounted?.toLocaleString()}</td>
+                      <td className="px-3.5 py-2.5 text-center">
+                        {s.isSettled || s.status === 'Verified' ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            ✓ Settled to {s.settledToName || 'Accountant'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            ⏳ Pending Verification
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                        {!s.isSettled && s.status !== 'Verified' && (
+                          <button
+                            onClick={() => handleVerifyAndSettle(s._id)}
+                            disabled={isSettlingId === s._id}
+                            className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-[11px] font-bold cursor-pointer"
+                          >
+                            {isSettlingId === s._id ? 'Settling...' : 'Accept & Settle'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
                 )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        /* Active Counter Shift Section */
+        <div>
+          {shift && shift.status === 'Pending Verification' ? (
+            <div className="flex flex-col items-center justify-center p-8 bg-white rounded-2xl border border-[#EDE2CF] max-w-md mx-auto text-center shadow-xs">
+              <div className="w-14 h-14 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CheckCircle className="w-7 h-7" />
+              </div>
+              <h2 className="text-xl font-bold text-[#49332C] mb-1">Shift Submitted for Handover</h2>
+              <p className="text-xs text-[#49332C]/70 mb-6">
+                Your cash count has been recorded. The Accountant will verify and accept the cash into treasury.
+              </p>
+              <button
+                onClick={logout}
+                className="w-full py-3 bg-[#652D27] hover:bg-[#49332C] text-[#FAF7EF] font-bold rounded-xl text-xs cursor-pointer shadow-xs"
+              >
+                Log Out Terminal
               </button>
             </div>
-          </div>
-          
-          {/* Category Breakdown Details */}
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm flex-1">
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex items-center gap-2">
-              <Info className="w-5 h-5 text-gray-400" />
-              <h3 className="font-bold text-gray-900 dark:text-white">Category Breakdown</h3>
+          ) : !shift || shift.status === 'Closed' || shift.status === 'Verified' ? (
+            /* Open Counter Terminal - No Forced Amount Required */
+            <div className="flex flex-col items-center justify-center p-8 bg-white rounded-2xl border border-[#EDE2CF] max-w-md mx-auto text-center shadow-xs">
+              <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CheckCircle className="w-7 h-7" />
+              </div>
+              <h2 className="text-xl font-bold text-[#49332C] mb-1">Start Counter Terminal for Today</h2>
+              <p className="text-xs text-[#49332C]/70 mb-6">
+                Ready to issue Darshan passes, register poojas, and record donations. Click below to begin operations.
+              </p>
+
+              <button
+                onClick={handleOpenShift}
+                className="w-full py-3.5 bg-[#652D27] hover:bg-[#49332C] text-[#FAF7EF] font-bold rounded-xl text-sm shadow-xs cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Calculator className="w-4 h-4 text-[#C69A45]" /> Open Counter Terminal (Start Shift)
+              </button>
+
+              <div className="mt-4 pt-3 border-t border-[#EDE2CF]/60 text-left w-full">
+                <details className="text-xs text-[#49332C]/70 cursor-pointer">
+                  <summary className="font-semibold text-[#652D27] hover:underline">
+                    Optional: Specify initial physical drawer cash float
+                  </summary>
+                  <div className="mt-2">
+                    <input
+                      type="number"
+                      value={openingBalanceInput}
+                      onChange={(e) => setOpeningBalanceInput(e.target.value)}
+                      placeholder="Enter float amount (₹), default is 0"
+                      className="w-full p-2.5 text-xs border border-[#EDE2CF] rounded-lg bg-[#FAF7EF] text-[#49332C] outline-none"
+                    />
+                  </div>
+                </details>
+              </div>
             </div>
-            <div className="p-6">
-              {Object.keys(shift.categoryBreakdown || {}).length === 0 ? (
-                <p className="text-gray-500 text-center py-4">No sales recorded yet.</p>
-              ) : (
-                <div className="space-y-4">
-                  {Object.entries(shift.categoryBreakdown).map(([category, amounts]: [string, any]) => (
-                    <div key={category} className="flex justify-between items-center border-b border-gray-100 dark:border-gray-700 pb-3 last:border-0 last:pb-0">
-                      <span className="font-bold text-gray-700 dark:text-gray-300">{category}</span>
-                      <div className="text-right">
-                        <div className="text-sm"><span className="text-gray-500">Cash:</span> <span className="font-mono font-bold">₹{(amounts.cash || 0).toLocaleString()}</span></div>
-                        <div className="text-sm"><span className="text-gray-500">Online:</span> <span className="font-mono font-bold">₹{(amounts.online || 0).toLocaleString()}</span></div>
+          ) : (
+            /* Shift is Open */
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Left Side: System Summary */}
+              <div className="bg-white rounded-2xl border border-[#EDE2CF] overflow-hidden shadow-xs flex flex-col">
+                <div className="px-5 py-3.5 border-b border-[#EDE2CF] bg-[#FAF7EF] flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-[#652D27]" />
+                  <h3 className="font-bold text-[#49332C] text-sm">Active Terminal Sales Telemetry</h3>
+                </div>
+
+                <div className="p-5 space-y-4 flex-1 text-xs">
+                  <div className="flex justify-between items-center p-3 bg-[#FAF7EF] rounded-xl border border-[#EDE2CF]">
+                    <span className="text-[#49332C]/80 font-medium">Opening Balance (Float)</span>
+                    <span className="font-mono font-bold text-base text-[#49332C]">
+                      ₹{(shift.openingBalance || 0).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center px-3">
+                    <span className="text-[#49332C]/80 font-medium">Cash Sales Today</span>
+                    <span className="font-mono font-bold text-base text-emerald-700">
+                      + ₹{(shift.systemCashSales || 0).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center px-3">
+                    <span className="text-[#49332C]/80 font-medium">Online / UPI Sales Today</span>
+                    <span className="font-mono font-bold text-base text-blue-700">
+                      ₹{(shift.systemOnlineSales || 0).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-[#EDE2CF] pt-3 flex justify-between items-center px-3">
+                    <span className="font-bold text-[#652D27] text-sm">Expected Drawer Cash:</span>
+                    <span className="font-mono font-black text-xl text-[#652D27]">
+                      ₹{(shift.expectedCash || 0).toLocaleString()}
+                    </span>
+                  </div>
+
+                  {/* Category Breakdown */}
+                  {shift.categoryBreakdown && Object.keys(shift.categoryBreakdown).length > 0 && (
+                    <div className="pt-3 border-t border-[#EDE2CF]">
+                      <span className="font-bold text-[#49332C] block mb-2">Category Collections:</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {Object.entries(shift.categoryBreakdown).map(([cat, amounts]: [string, any]) => (
+                          <div key={cat} className="p-2 rounded-lg bg-[#FAF7EF] border border-[#EDE2CF]">
+                            <div className="font-bold text-[#652D27] truncate">{cat}</div>
+                            <div className="flex justify-between text-[11px] text-[#49332C]/80 mt-0.5">
+                              <span>Cash: ₹{amounts.cash?.toLocaleString()}</span>
+                              <span>UPI: ₹{amounts.online?.toLocaleString()}</span>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
+              </div>
+
+              {/* Right Side: Close Shift Form */}
+              <div className="bg-white rounded-2xl border border-[#EDE2CF] overflow-hidden shadow-xs flex flex-col">
+                <div className="px-5 py-3.5 border-b border-[#EDE2CF] bg-[#FAF7EF] flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-[#652D27]" />
+                  <h3 className="font-bold text-[#49332C] text-sm">End of Day Settlement & Drawer Balancing</h3>
+                </div>
+
+                <div className="p-5 space-y-4 flex-1 text-xs">
+                  <div>
+                    <label className="block text-xs font-bold text-[#652D27] mb-1.5">
+                      Physical Cash Counted in Drawer (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      value={physicalCashCounted}
+                      onChange={(e) => setPhysicalCashCounted(e.target.value)}
+                      placeholder="Enter actual physical cash in drawer"
+                      className="w-full text-base font-bold p-3 border border-[#EDE2CF] rounded-xl bg-[#FAF7EF] text-[#49332C] outline-none"
+                    />
+                  </div>
+
+                  {physicalCashCounted !== '' && (
+                    <div className="p-3 rounded-xl border border-[#EDE2CF] bg-[#FAF7EF] space-y-1">
+                      <div className="flex justify-between">
+                        <span>Expected Cash:</span>
+                        <span className="font-mono font-bold">₹{(shift.expectedCash || 0).toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Physical Counted:</span>
+                        <span className="font-mono font-bold">₹{Number(physicalCashCounted).toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between pt-1 border-t border-[#EDE2CF] font-bold">
+                        <span>Discrepancy:</span>
+                        <span className={Number(physicalCashCounted) === (shift.expectedCash || 0) ? 'text-emerald-700' : 'text-red-700'}>
+                          {Number(physicalCashCounted) === (shift.expectedCash || 0)
+                            ? '✓ Perfect Match (₹0)'
+                            : `₹${(Number(physicalCashCounted) - (shift.expectedCash || 0)).toLocaleString()}`}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {physicalCashCounted !== '' && Number(physicalCashCounted) !== (shift.expectedCash || 0) && (
+                    <div>
+                      <label className="block text-xs font-bold text-red-700 mb-1">
+                        Reason for Cash Discrepancy *
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={discrepancyReason}
+                        onChange={(e) => setDiscrepancyReason(e.target.value)}
+                        placeholder="Explain reason for excess or shortfall in cash drawer..."
+                        className="w-full p-2.5 text-xs bg-red-50 border border-red-200 rounded-lg text-red-900 outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    onClick={handleCloseShift}
+                    disabled={!physicalCashCounted || isClosing}
+                    className="w-full py-3.5 bg-[#652D27] hover:bg-[#49332C] text-[#FAF7EF] font-bold rounded-xl text-sm shadow-xs cursor-pointer disabled:opacity-50 mt-4"
+                  >
+                    {isClosing ? 'Closing & Settling...' : 'Submit & Close Terminal for Today'}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

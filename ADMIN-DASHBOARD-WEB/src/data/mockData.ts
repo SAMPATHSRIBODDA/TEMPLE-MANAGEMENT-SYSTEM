@@ -13,9 +13,9 @@ export const dashboardStats = {
 };
 
 export const subscriptionData = [
-  { name: 'Active', value: 845, fill: '#10B981' },
-  { name: 'Expired', value: 52, fill: '#EF4444' },
-  { name: 'Trial', value: 124, fill: '#F59E0B' }
+  { name: 'Active', value: 845, fill: '#652D27' },
+  { name: 'Expired', value: 52, fill: '#49332C' },
+  { name: 'Trial', value: 124, fill: '#C69A45' }
 ];
 
 export const systemHealth = [
@@ -377,8 +377,8 @@ export const brandingConfigurations = [
     templeId: '1',
     templeName: 'Sri Venkateswara Swamy Temple',
     appName: 'Tirumala Darshan',
-    primaryColor: '#F59E0B',
-    secondaryColor: '#B45309',
+    primaryColor: '#652D27',
+    secondaryColor: '#C69A45',
     hasLogo: true,
     hasSplash: true,
     hasCustomIcons: true,
@@ -389,8 +389,8 @@ export const brandingConfigurations = [
     templeId: '2',
     templeName: 'Meenakshi Amman Temple',
     appName: 'Madurai Meenakshi',
-    primaryColor: '#10B981',
-    secondaryColor: '#047857',
+    primaryColor: '#49332C',
+    secondaryColor: '#C69A45',
     hasLogo: true,
     hasSplash: false,
     hasCustomIcons: false,
@@ -401,8 +401,8 @@ export const brandingConfigurations = [
     templeId: '3',
     templeName: 'Kashi Vishwanath Temple',
     appName: 'Kashi Yatra',
-    primaryColor: '#EF4444',
-    secondaryColor: '#B91C1C',
+    primaryColor: '#652D27',
+    secondaryColor: '#EDE2CF',
     hasLogo: true,
     hasSplash: true,
     hasCustomIcons: true,
@@ -435,7 +435,7 @@ export const systemLogs = [
 
 export const securityEvents = [
   { id: 'SEC-001', timestamp: '2026-07-01T10:10:00Z', user: 'admin@tirumala.org', action: 'Login Success', device: 'MacBook Pro - Chrome', ip: '117.200.45.12' },
-  { id: 'SEC-002', timestamp: '2026-07-01T09:55:12Z', user: 'superadmin@templeos.com', action: 'Subscription Modified', target: 'Jagannath Temple', device: 'Windows PC - Edge', ip: '14.139.220.11' },
+  { id: 'SEC-002', timestamp: '2026-07-01T09:55:12Z', user: 'superadmin@tirtha.in', action: 'Subscription Modified', target: 'Jagannath Temple', device: 'Windows PC - Edge', ip: '14.139.220.11' },
   { id: 'SEC-003', timestamp: '2026-07-01T09:44:05Z', user: 'unknown', action: 'Login Failed', device: 'Unknown Device', ip: '192.168.1.45' },
 ];
 

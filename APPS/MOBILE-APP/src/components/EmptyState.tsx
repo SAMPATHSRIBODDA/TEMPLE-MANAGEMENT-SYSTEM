@@ -1,6 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle } from 'react-native';
-import { useTheme, Button } from 'react-native-paper';
+import { View, StyleSheet, ViewStyle, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { ms, vs } from '../utils/responsive';
@@ -22,28 +21,25 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onAction,
   style,
 }) => {
-  const theme = useTheme();
-
   return (
     <View style={[styles.container, style]}>
-      <View style={[styles.iconContainer, { backgroundColor: theme.colors.surfaceVariant }]}>
-        <MaterialCommunityIcons name={icon} size={ms(60)} color={theme.colors.onSurfaceVariant} />
+      <View style={styles.iconContainer}>
+        <MaterialCommunityIcons name={icon} size={ms(32)} color="#C69A45" />
       </View>
-      <Text variant="h2" align="center" style={styles.title}>{title}</Text>
-      {subtitle && (
-        <Text variant="body2" color={theme.colors.onSurfaceVariant} align="center" style={styles.subtitle}>
+      <Text variant="h3" align="center" color="#652D27" style={styles.title}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text variant="body2" color="#49332C" align="center" style={styles.subtitle}>
           {subtitle}
         </Text>
-      )}
+      ) : null}
       {actionLabel && onAction && (
-        <Button 
-          mode="contained" 
-          buttonColor={theme.colors.primary} 
-          onPress={onAction}
-          style={styles.actionBtn}
-        >
-          {actionLabel}
-        </Button>
+        <TouchableOpacity style={styles.actionBtn} activeOpacity={0.85} onPress={onAction}>
+          <Text variant="body2" color="#FAF7EF" style={{ fontWeight: 'bold' }}>
+            {actionLabel}
+          </Text>
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -51,27 +47,38 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    paddingVertical: vs(28),
+    paddingHorizontal: ms(20),
     justifyContent: 'center',
     alignItems: 'center',
-    padding: ms(24),
+    width: '100%',
   },
   iconContainer: {
-    width: ms(120),
-    height: ms(120),
-    borderRadius: ms(60),
+    width: ms(68),
+    height: ms(68),
+    borderRadius: ms(34),
+    backgroundColor: '#FAF0DB',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: vs(24),
+    marginBottom: vs(12),
+    borderWidth: 1.5,
+    borderColor: '#EDE2CF',
   },
   title: {
-    marginBottom: vs(8),
+    fontWeight: 'bold',
+    marginBottom: vs(4),
   },
   subtitle: {
-    marginBottom: vs(24),
-    lineHeight: vs(20),
+    marginBottom: vs(14),
+    maxWidth: '85%',
   },
   actionBtn: {
-    paddingHorizontal: ms(16),
-  }
+    backgroundColor: '#652D27',
+    paddingHorizontal: ms(20),
+    paddingVertical: vs(10),
+    borderRadius: ms(10),
+    borderWidth: 1,
+    borderColor: '#C69A45',
+    marginTop: vs(6),
+  },
 });

@@ -12,7 +12,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Mock progress simulation
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (isPlaying && currentTrack) {
       interval = setInterval(() => {
         setProgress(p => {

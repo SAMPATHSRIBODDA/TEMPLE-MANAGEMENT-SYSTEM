@@ -34,7 +34,7 @@ export default function ForgotPassword() {
               type="email"
               required
               className="pl-10 w-full rounded-lg border border-gray-300 px-4 py-2 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all"
-              placeholder="staff@temple.com"
+              placeholder="staff@tirtha.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -43,7 +43,7 @@ export default function ForgotPassword() {
 
         <button
           type="submit"
-          className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-white bg-gray-900 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-900 font-medium transition-all"
+          className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 font-medium transition-all"
         >
           Send Code <ArrowRight className="h-5 w-5 ml-2" />
         </button>

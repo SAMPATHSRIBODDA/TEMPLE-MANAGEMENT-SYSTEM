@@ -144,6 +144,24 @@ export const donationCategoriesConfig: MasterConfig = {
   ]
 };
 
+export const donationSchemesConfig: MasterConfig = {
+  id: 'donation-schemes',
+  title: 'Trust Schemes & Causes',
+  description: 'Manage specialized donation funds (Annadanam, Nitya Seva, Temple Renovation, Education).',
+  fields: [
+    { key: 'schemeName', label: 'Scheme / Cause Name', type: 'text', required: true },
+    { key: 'category', label: 'Category', type: 'select', options: ['Annadanam', 'Goshala', 'Renovation', 'Veda Pathashala', 'General Hundi'], required: true },
+    { key: 'minAmount', label: 'Minimum Contribution (₹)', type: 'number', required: true },
+    { key: 'taxExempt', label: '80G Tax Exemption Eligible', type: 'boolean' },
+    { key: 'isActive', label: 'Active', type: 'boolean' }
+  ],
+  initialData: [
+    { id: '1', schemeName: 'Sri Venkateswara Nitya Annadanam', category: 'Annadanam', minAmount: 100, taxExempt: true, isActive: true },
+    { id: '2', schemeName: 'Sri Venkateswara Pranadanam Trust', category: 'General Hundi', minAmount: 500, taxExempt: true, isActive: true },
+    { id: '3', schemeName: 'Sri Venkateswara Gosamrakshana', category: 'Goshala', minAmount: 200, taxExempt: true, isActive: true }
+  ]
+};
+
 export const receiptSettingsConfig: MasterConfig = {
   id: 'receipt-settings',
   title: 'Receipt Settings',

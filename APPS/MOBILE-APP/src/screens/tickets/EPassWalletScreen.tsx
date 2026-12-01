@@ -4,34 +4,38 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from '../../components/Text';
+import { EmptyState } from '../../components/EmptyState';
 import { ms, vs } from '../../utils/responsive';
 import { Ticket } from '../../types/ticket';
+import { apiFetch } from '../../config/api';
+import { StandardHeader } from '../../components/StandardHeader';
+import { useAuth } from '../../contexts/AuthContext';
 
 export const EPassWalletScreen = ({ navigation }: any) => {
   const theme = useTheme();
+  const { accessToken } = useAuth();
   
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchTickets = async () => {
     try {
-      const res = await fetch('http://10.0.2.2:5000/api/v1/transactions/tickets');
-      const data = await res.json();
-      if (data.success) {
-        const mapped = data.data.map((t:any) => ({
+      const data = await apiFetch('/transactions/tickets', {}, accessToken);
+      if (data?.success && Array.isArray(data.data)) {
+        const mapped = data.data.map((t: any) => ({
           id: t._id,
-          type: t.ticketType.includes('Darshan') ? 'Darshan' : 'Entry Ticket',
+          type: String(t.ticketType || '').includes('Darshan') ? 'Darshan' : 'Entry Ticket',
           title: t.ticketType,
-          date: new Date(t.validForDate).toISOString().split('T')[0],
-          time: t.slotTime || 'N/A',
-          persons: t.adultCount,
+          date: t.validForDate ? new Date(t.validForDate).toISOString().split('T')[0] : '',
+          time: t.slotTime || 'All Day',
+          persons: t.adultCount || 1,
           status: t.status === 'issued' ? 'VALID' : 'USED',
           qrPayload: t.qrCode,
           bookingRef: t.ticketNumber
         }));
         setTickets(mapped);
       }
-    } catch(e) {
+    } catch (e) {
       console.error(e);
     }
   };
@@ -117,33 +121,45 @@ export const EPassWalletScreen = ({ navigation }: any) => {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={styles.navBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color={theme.colors.onBackground} />
-        </TouchableOpacity>
-        <Text variant="h2" style={{ fontWeight: 'bold' }}>My Tickets</Text>
-        <View style={{ width: ms(40) }} />
-      </View>
+    <View style={[styles.container, { backgroundColor: '#FAF7EF' }]}>
+      <StandardHeader
+        title="My E-Pass Tickets"
+        subtitle="Official digital sanctum entry passes"
+        onBack={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs'))}
+        rightIcon="refresh"
+        onRightPress={fetchTickets}
+      />
 
       <ScrollView 
         contentContainerStyle={styles.scrollContent} 
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#652D27" />}
       >
-        <Text variant="h3" style={styles.sectionTitle}>Upcoming</Text>
-        {tickets.filter(t => t.status === 'VALID').map(renderTicket)}
-        {tickets.filter(t => t.status === 'VALID').length === 0 && (
-          <Text variant="body2" color={theme.colors.onSurfaceVariant} style={{ fontStyle: 'italic', marginBottom: vs(16) }}>No upcoming tickets.</Text>
-        )}
+        {tickets.length === 0 ? (
+          <EmptyState
+            icon="ticket-outline"
+            title="No E-Passes"
+            subtitle="No tickets found under this profile."
+            actionLabel="Book Darshan Pass"
+            onAction={() => navigation.navigate('DarshanBooking')}
+          />
+        ) : (
+          <>
+            <Text variant="h3" color="#652D27" style={styles.sectionTitle}>Upcoming Passes</Text>
+            {tickets.filter(t => t.status === 'VALID').map(renderTicket)}
+            {tickets.filter(t => t.status === 'VALID').length === 0 && (
+              <Text variant="body2" color="#49332C" style={{ fontStyle: 'italic', marginBottom: vs(16) }}>No upcoming passes.</Text>
+            )}
 
-        <Text variant="h3" style={[styles.sectionTitle, { marginTop: vs(24) }]}>Past</Text>
-        {tickets.filter(t => t.status !== 'VALID').map(renderTicket)}
-        {tickets.filter(t => t.status !== 'VALID').length === 0 && (
-          <Text variant="body2" color={theme.colors.onSurfaceVariant} style={{ fontStyle: 'italic' }}>No past tickets.</Text>
+            <Text variant="h3" color="#652D27" style={[styles.sectionTitle, { marginTop: vs(20) }]}>Past Passes</Text>
+            {tickets.filter(t => t.status !== 'VALID').map(renderTicket)}
+            {tickets.filter(t => t.status !== 'VALID').length === 0 && (
+              <Text variant="body2" color="#49332C" style={{ fontStyle: 'italic' }}>No past passes.</Text>
+            )}
+          </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -151,16 +167,18 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  navBar: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: ms(16),
     paddingVertical: vs(12),
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#EDE2CF',
   },
   backBtn: {
-    padding: ms(8),
-    marginLeft: ms(-8),
+    marginRight: ms(12),
+    padding: ms(4),
   },
   scrollContent: {
     paddingHorizontal: ms(20),

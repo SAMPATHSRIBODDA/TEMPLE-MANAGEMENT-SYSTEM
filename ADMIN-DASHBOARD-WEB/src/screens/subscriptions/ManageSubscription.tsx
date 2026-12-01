@@ -1,171 +1,233 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CreditCard, RefreshCw, AlertTriangle, ArrowUpCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
-import { activeSubscriptions, subscriptionPlans } from '../../data/mockData';
+import { ArrowLeft, RefreshCw, AlertTriangle, CheckCircle2, ShieldAlert, Loader2 } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import api from '../../services/api';
 
 export const ManageSubscription = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const sub = activeSubscriptions.find(s => s.templeId === id);
-  const plan = subscriptionPlans.find(p => p.id === sub?.planId);
+  const queryClient = useQueryClient();
 
-  const [isLoading, setIsLoading] = useState(false);
+  const { data: subs = [], isLoading: isLoadingSubs } = useQuery({
+    queryKey: ['subscriptions'],
+    queryFn: async () => {
+      const res = await api.get('/subscriptions');
+      return res.data.data || [];
+    },
+  });
 
-  if (!sub || !plan) {
+  const { data: plans = [] } = useQuery({
+    queryKey: ['subscription-plans'],
+    queryFn: async () => {
+      const res = await api.get('/subscriptions/plans');
+      return res.data.data || [];
+    },
+  });
+
+  const sub = subs.find((s: any) => s._id === id || s.templeId?._id === id);
+
+  const updateSubMutation = useMutation({
+    mutationFn: async (payload: any) => {
+      await api.put(`/subscriptions/${sub._id}`, payload);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
+    },
+  });
+
+  if (isLoadingSubs) {
     return (
-      <div className="text-center py-20">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">License Not Found</h2>
-        <p className="text-gray-500 dark:text-gray-400 mb-6">Could not locate subscription data for this temple.</p>
-        <button onClick={() => navigate('/subscriptions')} className="px-5 py-2.5 bg-primary text-white rounded-xl font-medium cursor-pointer">Go Back</button>
+      <div className="flex justify-center py-20">
+        <Loader2 className="animate-spin text-[#652D27]" size={32} />
       </div>
     );
   }
 
-  const handleAction = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      navigate('/subscriptions');
-    }, 1500);
+  if (!sub) {
+    return (
+      <div className="text-center py-20">
+        <h2 className="text-2xl font-bold text-[#49332C] mb-2">License Not Found</h2>
+        <p className="text-[#49332C]/70 mb-6">Could not locate subscription data in MongoDB for this temple.</p>
+        <button onClick={() => navigate('/subscriptions')} className="px-5 py-2.5 bg-[#652D27] text-[#FAF7EF] rounded-xl font-medium cursor-pointer">
+          Go Back
+        </button>
+      </div>
+    );
+  }
+
+  const remainingDays = sub.expiryDate
+    ? Math.ceil((new Date(sub.expiryDate).getTime() - Date.now()) / (1000 * 3600 * 24))
+    : 0;
+
+  const extendDays = (days: number, nextStatus?: string) => {
+    const base = sub.expiryDate && new Date(sub.expiryDate).getTime() > Date.now()
+      ? new Date(sub.expiryDate).getTime()
+      : Date.now();
+    const expiryDate = new Date(base + days * 86400000).toISOString();
+    updateSubMutation.mutate({
+      expiryDate,
+      ...(nextStatus ? { status: nextStatus, paymentStatus: 'Paid' } : {}),
+    });
   };
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12 max-w-5xl">
       <div className="flex items-center gap-4 mb-2">
-        <Link to="/subscriptions" className="p-2 -ml-2 rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:text-gray-100 hover:bg-gray-100 transition-colors">
+        <Link to="/subscriptions" className="p-2 -ml-2 rounded-lg text-[#49332C]/70 hover:text-[#652D27] hover:bg-[#FAF7EF]">
           <ArrowLeft size={20} />
         </Link>
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">Manage License: {sub.templeName}</h1>
-            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border ${
-              sub.status === 'Active' ? 'bg-success/10 text-success border-success/20' :
-              sub.status === 'Trial' ? 'bg-warning/10 text-warning border-warning/20' :
-              'bg-danger/10 text-danger border-danger/20'
-            }`}>
+            <h1 className="text-2xl font-bold text-[#49332C] tracking-tight">
+              Manage License: {sub.templeId?.name || 'Temple'}
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border bg-[#FAF7EF] text-[#652D27] border-[#C69A45]/40">
               {sub.status}
             </span>
           </div>
-          <p className="text-gray-500 dark:text-gray-400 text-sm flex items-center gap-1.5">
-            Subscription ID: {sub.id}
-          </p>
+          <p className="text-[#49332C]/65 text-sm">Subscription ID: {sub._id}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Current Plan Overview */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm p-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-bl-[100px] -z-0"></div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6 relative z-10">Current Plan Overview</h3>
-            
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 relative z-10">
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm p-6">
+            <h3 className="text-lg font-bold text-[#49332C] mb-6">Current Plan Overview</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
               <div>
-                <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Plan Tier</p>
-                <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{plan.name}</p>
+                <p className="text-sm font-medium text-[#49332C]/65 mb-1">Plan Tier</p>
+                <p className="text-lg font-bold text-[#49332C]">{sub.planId?.name || 'Custom'}</p>
               </div>
               <div>
-                <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Billing Cycle</p>
-                <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{sub.billingCycle}</p>
+                <p className="text-sm font-medium text-[#49332C]/65 mb-1">Billing Cycle</p>
+                <p className="text-lg font-bold text-[#49332C]">{sub.billingCycle}</p>
               </div>
               <div>
-                <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Amount</p>
-                <p className="text-lg font-bold text-gray-900 dark:text-gray-100">₹{sub.amount.toLocaleString()}</p>
+                <p className="text-sm font-medium text-[#49332C]/65 mb-1">Amount</p>
+                <p className="text-lg font-bold text-[#49332C]">₹{(sub.amount || 0).toLocaleString()}</p>
               </div>
               <div>
-                <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Payment Status</p>
+                <p className="text-sm font-medium text-[#49332C]/65 mb-1">Payment Status</p>
                 <div className="flex items-center gap-1.5 mt-1">
-                  {sub.paymentStatus === 'Paid' ? <CheckCircle2 size={16} className="text-success" /> : <AlertTriangle size={16} className="text-warning" />}
-                  <span className={`text-sm font-semibold ${sub.paymentStatus === 'Paid' ? 'text-success' : 'text-warning'}`}>{sub.paymentStatus}</span>
+                  {sub.paymentStatus === 'Paid' ? (
+                    <CheckCircle2 size={16} className="text-[#652D27]" />
+                  ) : (
+                    <AlertTriangle size={16} className="text-[#C69A45]" />
+                  )}
+                  <span className="text-sm font-semibold text-[#49332C]">{sub.paymentStatus}</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-8 p-4 bg-white/40 dark:bg-gray-800/40 backdrop-blur-md rounded-xl border border-white/20 dark:border-gray-800/50 flex items-center justify-between">
+            <div className="mt-8 p-4 bg-[#FAF7EF] rounded-xl border border-[#EDE2CF] flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">License Validity</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{new Date(sub.startDate).toLocaleDateString()} — {new Date(sub.expiryDate).toLocaleDateString()}</p>
+                <p className="text-sm font-medium text-[#49332C] mb-1">License Validity</p>
+                <p className="text-xs text-[#49332C]/65">
+                  {sub.startDate ? new Date(sub.startDate).toLocaleDateString() : '—'} —{' '}
+                  {sub.expiryDate ? new Date(sub.expiryDate).toLocaleDateString() : '—'}
+                </p>
               </div>
               <div className="text-right">
-                <p className={`text-xl font-bold ${sub.remainingDays > 14 ? 'text-gray-900 dark:text-gray-100' : 'text-danger'}`}>{sub.remainingDays}</p>
-                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Days Remaining</p>
+                <p className={`text-xl font-bold ${remainingDays > 14 ? 'text-[#49332C]' : 'text-red-700'}`}>
+                  {remainingDays}
+                </p>
+                <p className="text-xs font-medium text-[#49332C]/65 uppercase tracking-wider">Days Remaining</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm p-6">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6">Upgrade / Downgrade Plan</h3>
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm p-6">
+            <h3 className="text-lg font-bold text-[#49332C] mb-6">Switch Plan</h3>
             <div className="space-y-4">
-              {subscriptionPlans.map((p) => (
-                <div key={p.id} className={`flex items-center justify-between p-4 rounded-xl border ${p.id === plan.id ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-white/40 dark:border-gray-700/50 hover:border-gray-300'}`}>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-bold text-gray-900 dark:text-gray-100">{p.name}</span>
-                      {p.id === plan.id && <span className="text-[10px] font-bold uppercase tracking-wider bg-primary text-white px-2 py-0.5 rounded-full">Current</span>}
+              {plans.length === 0 ? (
+                <p className="text-sm text-[#49332C]/65">No plans found.</p>
+              ) : (
+                plans.map((p: any) => {
+                  const isCurrent = p._id === sub.planId?._id;
+                  return (
+                    <div
+                      key={p._id}
+                      className={`flex items-center justify-between p-4 rounded-xl border ${
+                        isCurrent ? 'border-[#652D27] bg-[#FAF7EF]' : 'border-[#EDE2CF]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-bold text-[#49332C]">{p.name}</span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold uppercase bg-[#652D27] text-[#FAF7EF] px-2 py-0.5 rounded-full">
+                              Current
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#49332C]/65">{p.description}</p>
+                      </div>
+                      <div className="text-right flex items-center gap-4">
+                        <div>
+                          <span className="font-bold text-[#49332C]">₹{(p.monthlyPrice || 0).toLocaleString()}</span>
+                          <span className="text-xs text-[#49332C]/65">/mo</span>
+                        </div>
+                        {!isCurrent && (
+                          <button
+                            disabled={updateSubMutation.isPending}
+                            onClick={() =>
+                              updateSubMutation.mutate({
+                                planId: p._id,
+                                amount: sub.billingCycle === 'Yearly' ? (p.yearlyPrice ?? p.monthlyPrice * 10) : p.monthlyPrice,
+                              })
+                            }
+                            className="px-3 py-1.5 bg-[#652D27] text-[#FAF7EF] text-xs font-semibold rounded-lg hover:bg-[#49332C] cursor-pointer"
+                          >
+                            Select
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">{p.description}</p>
-                  </div>
-                  <div className="text-right flex items-center gap-4">
-                    <div className="text-right">
-                      <span className="font-bold text-gray-900 dark:text-gray-100">₹{p.monthlyPrice.toLocaleString()}</span>
-                      <span className="text-xs text-gray-500 dark:text-gray-400">/mo</span>
-                    </div>
-                    {p.id !== plan.id && (
-                      <button className="px-3 py-1.5 bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 text-gray-700 dark:text-gray-300 text-xs font-semibold rounded-lg hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md shadow-sm transition-colors cursor-pointer">
-                        Select
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
 
-        {/* Quick Actions */}
         <div className="space-y-6">
-          <div className="bg-white/60 dark:bg-gray-900/60 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 rounded-2xl shadow-sm p-6">
-            <h3 className="text-base font-bold text-gray-900 dark:text-gray-100 mb-4">Quick Actions</h3>
-            
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm p-6">
+            <h3 className="text-base font-bold text-[#49332C] mb-4">Quick Actions</h3>
             <div className="space-y-3">
-              <button onClick={handleAction} className="w-full flex items-center justify-between p-3 rounded-xl border border-white/40 dark:border-gray-700/50 hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md transition-colors group cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-gray-100 text-gray-600 dark:text-gray-400 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                    <RefreshCw size={18} />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Renew License</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">Extend current plan validity</p>
-                  </div>
+              <button
+                disabled={updateSubMutation.isPending}
+                onClick={() => extendDays(30, 'Active')}
+                className="w-full flex items-center gap-3 p-3 rounded-xl border border-[#EDE2CF] hover:bg-[#FAF7EF] transition-colors text-left cursor-pointer"
+              >
+                <RefreshCw size={18} className="text-[#652D27]" />
+                <div>
+                  <p className="text-sm font-semibold text-[#49332C]">Renew (+30 Days)</p>
+                  <p className="text-xs text-[#49332C]/65">Activate and extend validity</p>
                 </div>
               </button>
 
-              <button onClick={handleAction} className="w-full flex items-center justify-between p-3 rounded-xl border border-white/40 dark:border-gray-700/50 hover:bg-white/40 dark:bg-gray-800/40 backdrop-blur-md transition-colors group cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-gray-100 text-gray-600 dark:text-gray-400 group-hover:bg-warning/10 group-hover:text-warning transition-colors">
-                    <AlertTriangle size={18} />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Extend Trial</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">Add 14 days to trial period</p>
-                  </div>
+              <button
+                disabled={updateSubMutation.isPending}
+                onClick={() => extendDays(14, 'Trial')}
+                className="w-full flex items-center gap-3 p-3 rounded-xl border border-[#EDE2CF] hover:bg-[#FAF7EF] transition-colors text-left cursor-pointer"
+              >
+                <AlertTriangle size={18} className="text-[#C69A45]" />
+                <div>
+                  <p className="text-sm font-semibold text-[#49332C]">Extend Trial (+14 Days)</p>
+                  <p className="text-xs text-[#49332C]/65">Add 14 days to trial period</p>
                 </div>
               </button>
-            </div>
 
-            <div className="h-px bg-gray-100 my-6"></div>
-
-            <div className="space-y-3">
-              <button onClick={handleAction} className="w-full flex items-center justify-between p-3 rounded-xl border border-danger/20 hover:bg-danger/5 transition-colors group cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-danger/10 text-danger">
-                    <ShieldAlert size={18} />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-sm font-semibold text-danger">Suspend License</p>
-                    <p className="text-xs text-danger/70">Immediately revoke access</p>
-                  </div>
+              <button
+                disabled={updateSubMutation.isPending}
+                onClick={() => updateSubMutation.mutate({ status: 'Cancelled' })}
+                className="w-full flex items-center gap-3 p-3 rounded-xl border border-red-200 hover:bg-red-50 transition-colors text-left cursor-pointer"
+              >
+                <ShieldAlert size={18} className="text-red-700" />
+                <div>
+                  <p className="text-sm font-semibold text-red-700">Cancel License</p>
+                  <p className="text-xs text-red-700/70">Revoke active subscription access</p>
                 </div>
               </button>
             </div>

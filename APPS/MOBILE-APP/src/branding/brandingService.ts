@@ -1,3 +1,5 @@
+import { API_BASE_URL } from '../config/api';
+
 export interface TempleBranding {
   id: string;
   name: string;
@@ -21,62 +23,82 @@ export interface TempleBranding {
   };
 }
 
-export const mockTemplesList: TempleBranding[] = [
-  {
-    id: "temple_001",
-    name: "Shree Venkateswara Swamy",
-    description: "A historic and spiritually significant temple dedicated to Lord Venkateswara.",
-    logo: "https://via.placeholder.com/150",
-    splashScreen: "https://via.placeholder.com/1080x1920",
-    homeBanner: "https://via.placeholder.com/800x400",
-    images: ["https://via.placeholder.com/400x300"],
-    primaryColor: "#431282",
-    secondaryColor: "#FFB800",
-    contact: { phone: "+91 9876543210", email: "info@temple.com", address: "Tirupati, AP" },
-    social: { website: "https://temple.com" }
+export const defaultBranding: TempleBranding = {
+  id: 'tirtha-default',
+  name: 'TIRTHA Temple',
+  description: 'Sacred temple portal',
+  logo: '',
+  splashScreen: '',
+  homeBanner: '',
+  images: [],
+  primaryColor: '#652D27',
+  secondaryColor: '#C69A45',
+  contact: {
+    phone: '',
+    email: '',
+    address: '',
   },
-  {
-    id: "temple_002",
-    name: "Kashi Vishwanath Temple",
-    description: "One of the most famous Hindu temples dedicated to Lord Shiva.",
-    logo: "https://via.placeholder.com/150",
-    splashScreen: "https://via.placeholder.com/1080x1920",
-    homeBanner: "https://via.placeholder.com/800x400",
-    images: ["https://via.placeholder.com/400x300"],
-    primaryColor: "#E65100", // Orange
-    secondaryColor: "#FFD54F",
-    contact: { phone: "+91 9876543211", email: "contact@kashivishwanath.com", address: "Varanasi, UP" },
-    social: { website: "https://kashivishwanath.com" }
+  social: {},
+};
+
+const formatAddress = (addr: any): string => {
+  if (!addr) return '';
+  if (typeof addr === 'string') return addr;
+  return [addr.street, addr.city, addr.state, addr.country].filter(Boolean).join(', ');
+};
+
+const mapTempleDocToBranding = (doc: any): TempleBranding => ({
+  id: doc?._id || 'tirtha-default',
+  name: doc?.name || 'TIRTHA Temple',
+  description: doc?.description || (doc?.taxId ? `Temple Reg: ${doc.taxId}` : 'Sacred temple portal'),
+  logo: doc?.profileImage || '',
+  splashScreen: doc?.profileImage || '',
+  homeBanner: doc?.profileImage || '',
+  images: doc?.profileImage ? [doc.profileImage] : [],
+  primaryColor: '#652D27',
+  secondaryColor: '#C69A45',
+  contact: {
+    phone: doc?.phone || '',
+    email: doc?.email || '',
+    address: formatAddress(doc?.address),
   },
-  {
-    id: "temple_003",
-    name: "Meenakshi Amman Temple",
-    description: "A historic Hindu temple located on the southern bank of the Vaigai River.",
-    logo: "https://via.placeholder.com/150",
-    splashScreen: "https://via.placeholder.com/1080x1920",
-    homeBanner: "https://via.placeholder.com/800x400",
-    images: ["https://via.placeholder.com/400x300"],
-    primaryColor: "#00695C", // Teal
-    secondaryColor: "#FFB300",
-    contact: { phone: "+91 9876543212", email: "info@meenakshi.com", address: "Madurai, TN" },
-    social: { website: "https://meenakshi.com" }
-  }
-];
+  social: {
+    website: doc?.domain ? `https://${doc.domain}` : undefined,
+  },
+});
 
 export const fetchTemplesList = async (): Promise<TempleBranding[]> => {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(mockTemplesList);
-    }, 500);
-  });
+  try {
+    const res = await fetch(`${API_BASE_URL}/temples/public`);
+    const json = await res.json();
+    if (json?.success && Array.isArray(json?.data) && json.data.length > 0) {
+      return json.data.map(mapTempleDocToBranding);
+    }
+    // Fallback to core-data if public list is empty
+    const fallbackRes = await fetch(`${API_BASE_URL}/temple/core-data`);
+    const fallbackJson = await fallbackRes.json();
+    if (fallbackJson?.success && fallbackJson?.data) {
+      return [mapTempleDocToBranding(fallbackJson.data)];
+    }
+    return [];
+  } catch {
+    return [];
+  }
 };
 
 export const fetchTempleBranding = async (id: string): Promise<TempleBranding> => {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      const temple = mockTemplesList.find(t => t.id === id);
-      if (temple) resolve(temple);
-      else reject(new Error("Temple not found"));
-    }, 500);
-  });
+  try {
+    if (id && id !== 'tirtha-default') {
+      const res = await fetch(`${API_BASE_URL}/temple/core-data?templeId=${encodeURIComponent(id)}`);
+      const json = await res.json();
+      if (json?.success && json?.data) {
+        return mapTempleDocToBranding(json.data);
+      }
+    }
+    const list = await fetchTemplesList();
+    const found = list.find((t) => t.id === id);
+    return found || list[0] || defaultBranding;
+  } catch {
+    return defaultBranding;
+  }
 };

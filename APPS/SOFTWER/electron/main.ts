@@ -41,11 +41,17 @@ let win: BrowserWindow | null;
 const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
 
 function createWindow() {
+  const iconPath = path.join(__dirname, '../public/temple-app-icon.png');
+  const fallbackIcon = path.join(__dirname, '../dist/temple-app-icon.png');
+  const appIcon = fs.existsSync(iconPath) ? iconPath : (fs.existsSync(fallbackIcon) ? fallbackIcon : undefined);
+
   win = new BrowserWindow({
     width: 1200,
     height: 800,
+    title: 'TIRTHA — Temple Counter & Management',
+    icon: appIcon,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 

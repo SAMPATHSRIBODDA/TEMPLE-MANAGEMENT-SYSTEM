@@ -1,5 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useDeferredValue } from 'react';
 import { Ticket, Edit2, Plus, Trash2, X, Check, FolderPlus } from 'lucide-react';
+import ListToolbar from '../../components/common/ListToolbar';
+import { smartFilterAndSort } from '../../utils/smartSearch';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
+import api from '../../services/api';
 
 export default function TicketPricingDashboard() {
   const [dbData, setDbData] = useState<any[]>([]); // Array of all tickets
@@ -9,29 +13,40 @@ export default function TicketPricingDashboard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const res = await fetch('http://localhost:5000/api/v1/ticket-categories');
-      const result = await res.json();
-      if (result.success && result.data) {
-        setDbData(result.data);
+      const res = await api.get('/ticket-categories');
+      if (res.data?.success && res.data?.data) {
+        setDbData(res.data.data);
       }
-    } catch(e) { console.error(e); }
-  }
+    } catch (e: any) {
+      setErrorMsg(e?.response?.data?.message || 'Failed to load pricing categories');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { fetchCategories(); }, []);
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  useRealtimeSync(fetchCategories, ['pricing']);
 
   const updateDataBackend = async (sectionName: string, newItems: any[]) => {
+    setErrorMsg('');
     try {
-      await fetch('http://localhost:5000/api/v1/ticket-categories/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sectionName, items: newItems })
-      });
-      fetchCategories();
-    } catch(e) { console.error(e); }
-  }
+      await api.post('/ticket-categories/bulk', { sectionName, items: newItems });
+      await fetchCategories();
+    } catch (e: any) {
+      setErrorMsg(e?.response?.data?.message || 'Failed to save pricing changes');
+    }
+  };
 
   const handleEdit = (item: any) => {
     setEditingItem(item);
@@ -57,7 +72,7 @@ export default function TicketPricingDashboard() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSection) return;
-    
+
     const currentList = dbData.filter(t => t.sectionName === editingSection);
     let updatedList;
     if (editingItem) {
@@ -79,8 +94,13 @@ export default function TicketPricingDashboard() {
     setNewSectionName('');
   }
 
+  const filteredItems = useMemo(
+    () => smartFilterAndSort(dbData, deferredSearch, (t) => [t.name, t.sectionName, t.price]),
+    [dbData, deferredSearch]
+  );
+
   // Group tickets by sectionName
-  const groupedSections = dbData.reduce((acc, curr) => {
+  const groupedSections = filteredItems.reduce((acc: Record<string, any[]>, curr: any) => {
     if (!acc[curr.sectionName]) acc[curr.sectionName] = [];
     acc[curr.sectionName].push(curr);
     return acc;
@@ -96,11 +116,11 @@ export default function TicketPricingDashboard() {
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
-      
+
       <div className={`h-12 w-12 rounded-xl mb-4 flex items-center justify-center ${bgClass} ${textClass}`}>
-        <Ticket className="h-6 w-6"/>
+        <Ticket className="h-6 w-6" />
       </div>
-      
+
       <h3 className="font-bold text-lg text-gray-900 dark:text-white leading-tight mb-2">{item.name}</h3>
       <div className="flex items-end gap-2 mt-4">
         <span className="text-3xl font-black text-gray-900 dark:text-white">₹{item.price}</span>
@@ -112,15 +132,27 @@ export default function TicketPricingDashboard() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto animate-in fade-in duration-300">
-      <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className="max-w-7xl mx-auto animate-in fade-in duration-300 space-y-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#FFFFFF] border border-[#EDE2CF] rounded-xl p-4 shadow-xs">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Pricing & Tickets Settings</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-2">Manage the sections and tickets dynamically.</p>
+          <h1 className="text-lg font-bold text-[#49332C]">Pricing & Tickets Settings</h1>
+          <p className="text-xs text-[#49332C]/70 mt-0.5">Manage sections & prices dynamically — synced live via Socket.</p>
         </div>
-        <button onClick={() => setIsSectionModalOpen(true)} className="flex items-center px-4 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-800 font-medium transition-colors shadow-sm">
-          <FolderPlus className="h-4 w-4 mr-2" /> New Section
+        <button onClick={() => setIsSectionModalOpen(true)} className="flex items-center px-3.5 py-2 bg-[#652D27] text-[#FAF7EF] rounded-lg hover:bg-[#49332C] text-xs font-bold transition-colors shadow-xs cursor-pointer">
+          <FolderPlus className="h-3.5 w-3.5 mr-1.5 text-[#C69A45]" /> New Section
         </button>
+      </div>
+
+      <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-xl overflow-hidden shadow-xs">
+        <ListToolbar
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          placeholder="Fuzzy search ticket name, section, price..."
+          onRefresh={fetchCategories}
+          isLoading={isLoading}
+          totalCount={dbData.length}
+          filteredCount={filteredItems.length}
+        />
       </div>
 
       {Object.keys(groupedSections).length === 0 && (
@@ -195,20 +227,77 @@ export default function TicketPricingDashboard() {
                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-2xl font-bold"
                   />
                 </div>
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="isActive"
-                    checked={formData.isActive || false}
-                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                    className="h-5 w-5 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description (shown in Mobile App & Receipts)</label>
+                  <textarea
+                    rows={2}
+                    value={formData.description || ''}
+                    placeholder="e.g. Express queue darshan via Vaikuntham queue complex"
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs"
                   />
-                  <label htmlFor="isActive" className="ml-2 block text-sm text-gray-700 dark:text-gray-300">
-                    Active & Available in Counter
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Available Time Slots (Comma-separated)</label>
+                  <input
+                    type="text"
+                    value={Array.isArray(formData.timeSlots) ? formData.timeSlots.join(', ') : (formData.timeSlots || '')}
+                    placeholder="e.g. 06:00 AM - 08:00 AM, 08:00 AM - 10:00 AM, 04:00 PM - 06:00 PM"
+                    onChange={(e) => setFormData({ ...formData, timeSlots: e.target.value.split(',').map((s: string) => s.trim()).filter(Boolean) })}
+                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs"
+                  />
+                  <p className="text-[11px] text-gray-500 mt-1">Configured slots will dynamically appear for selection in the mobile devotee app.</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Max Devotees / Ticket</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      value={formData.maxPersons || 6}
+                      onChange={(e) => setFormData({ ...formData, maxPersons: Number(e.target.value) })}
+                      className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Daily Quota</label>
+                    <input
+                      type="number"
+                      min="10"
+                      value={formData.dailyQuota || 500}
+                      onChange={(e) => setFormData({ ...formData, dailyQuota: Number(e.target.value) })}
+                      className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 pt-1">
+                  <label className="flex items-center text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      id="isActive"
+                      checked={formData.isActive !== false}
+                      onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                      className="h-4 w-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 mr-2"
+                    />
+                    Available at Counter POS
+                  </label>
+                  <label className="flex items-center text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      id="availableInMobile"
+                      checked={formData.availableInMobile !== false}
+                      onChange={(e) => setFormData({ ...formData, availableInMobile: e.target.checked })}
+                      className="h-4 w-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500 mr-2"
+                    />
+                    Available in Mobile App
                   </label>
                 </div>
               </div>
-              
+
               <div className="mt-8 flex justify-end gap-3">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 text-gray-700 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-colors">Cancel</button>
                 <button type="submit" className="px-5 py-2.5 bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-100 transition-colors flex items-center">

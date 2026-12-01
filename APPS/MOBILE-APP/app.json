@@ -1,25 +1,54 @@
 {
   "expo": {
-    "name": "MOBILE-APP",
-    "slug": "MOBILE-APP",
+    "name": "TIRTHA",
+    "slug": "tirtha",
+    "scheme": "tirtha",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF7EF"
+    },
+    "jsEngine": "hermes",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "tirtha.live.app",
+      "jsEngine": "hermes"
     },
     "android": {
+      "package": "tirtha.live.app",
+      "googleServicesFile": "./google-services.json",
+      "jsEngine": "hermes",
+      "allowBackup": false,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#010000",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundImage": "./assets/android-icon-background.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/tirtha-logo.png"
+    },
+    "plugins": [
+      "expo-dev-client",
+      "expo-font",
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#652D27"
+        }
+      ],
+      "./plugins/withAppSizeOptimization"
+    ],
+    "extra": {
+      "googleAndroidClientId": "153485785625-e1tia06apan1f06l3qiaaera9c83e57d.apps.googleusercontent.com",
+      "googleWebClientId": "153485785625-sads8n12j9qmurfrao6h6lp14gfevoe7.apps.googleusercontent.com"
     }
   }
 }

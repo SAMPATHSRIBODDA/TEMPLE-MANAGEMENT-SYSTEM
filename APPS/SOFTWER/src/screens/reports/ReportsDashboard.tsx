@@ -1,76 +1,44 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  FileSpreadsheet, Download, Calendar, Filter, Printer,
-  BarChart3, PieChart as PieChartIcon, TrendingUp, DollarSign
+import React, { useState, useEffect, useCallback, useMemo, useDeferredValue } from 'react';
+import {
+  FileSpreadsheet,
+  Download,
+  Calendar,
+  Printer,
+  BarChart3,
+  PieChart as PieChartIcon,
+  TrendingUp,
+  RefreshCw,
 } from 'lucide-react';
 import { exportToCSV } from '../../utils/exportUtils';
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  BarChart, Bar, PieChart, Pie, Cell, Legend
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
 } from 'recharts';
-
-const reportCategories = [
-  {
-    group: 'Revenue Reports',
-    reports: ['Daily Revenue', 'Monthly Revenue', 'Yearly Revenue']
-  },
-  {
-    group: 'Module Reports',
-    reports: ['Darshan Revenue', 'Entry Ticket Revenue', 'Laddu Revenue', 'Donation Report']
-  },
-  {
-    group: 'Financial Reports',
-    reports: ['Collection Summary', 'Refund Report', 'Tax Report']
-  }
-];
-
-// Mock data generator for charts and tables
-const getMockData = (type: string) => {
-  if (type.includes('Revenue') && !type.includes('Report')) {
-    return {
-      chartType: 'area',
-      chartData: [
-        { name: 'Mon', value: 45000 }, { name: 'Tue', value: 52000 },
-        { name: 'Wed', value: 38000 }, { name: 'Thu', value: 65000 },
-        { name: 'Fri', value: 85000 }, { name: 'Sat', value: 120000 },
-        { name: 'Sun', value: 150000 },
-      ],
-      tableData: [
-        { Date: '2026-06-26', Cash: 45000, Online: 20000, Total: 65000 },
-        { Date: '2026-06-25', Cash: 50000, Online: 35000, Total: 85000 },
-      ]
-    };
-  } else if (type === 'Collection Summary') {
-    return {
-      chartType: 'pie',
-      chartData: [
-        { name: 'Cash', value: 400000, color: '#10b981' },
-        { name: 'UPI', value: 250000, color: '#3b82f6' },
-        { name: 'Card', value: 150000, color: '#f59e0b' },
-      ],
-      tableData: [
-        { Method: 'Cash', Amount: 400000, Percentage: '50%' },
-        { Method: 'UPI', Amount: 250000, Percentage: '31.25%' },
-        { Method: 'Card', Amount: 150000, Percentage: '18.75%' },
-      ]
-    };
-  } else {
-    return {
-      chartType: 'bar',
-      chartData: [
-        { name: 'VIP', value: 85000 }, { name: 'Special', value: 45000 },
-        { name: 'Free', value: 0 },
-      ],
-      tableData: [
-        { Category: 'VIP Break', Count: 170, Revenue: 85000 },
-        { Category: 'Special Entry', Count: 150, Revenue: 45000 },
-      ]
-    };
-  }
-};
-
+import Pagination from '../../components/common/Pagination';
+import ListToolbar from '../../components/common/ListToolbar';
+import { smartFilterAndSort } from '../../utils/smartSearch';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
+
+const reportCategories = [
+  { group: 'Revenue Reports', reports: ['Daily Revenue', 'Monthly Revenue', 'Yearly Revenue'] },
+  { group: 'Module Reports', reports: ['Darshan Revenue', 'Entry Ticket Revenue', 'Laddu Revenue', 'Donation Report'] },
+  { group: 'Financial Reports', reports: ['Collection Summary', 'Refund Report', 'Tax Report'] },
+];
+
+const COLORS = ['#652D27', '#C69A45', '#49332C', '#EDE2CF'];
 
 export default function ReportsDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -81,6 +49,11 @@ export default function ReportsDashboard() {
 
   const [reportData, setReportData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [rowSearch, setRowSearch] = useState('');
+  const deferredRowSearch = useDeferredValue(rowSearch);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
 
   const getPeriod = (report: string) => {
     if (report.includes('Monthly')) return 'monthly';
@@ -88,218 +61,269 @@ export default function ReportsDashboard() {
     return 'daily';
   };
 
-  useEffect(() => {
-    const fetchReport = async () => {
-      setIsLoading(true);
-      try {
-        const res = await api.get('/transactions/reports', {
-          params: { period: getPeriod(activeReport) }
-        });
-        if (res.data.success) setReportData(res.data.data);
-      } catch {
-        setReportData(getMockData(activeReport).chartData);
-      } finally {
-        setIsLoading(false);
+  const fetchReport = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/transactions/reports', {
+        params: { period: getPeriod(activeReport), fromDate, toDate, report: activeReport },
+      });
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setReportData(res.data.data);
+      } else {
+        setReportData([]);
       }
-    };
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Unable to load report data from backend.');
+      setReportData([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeReport, fromDate, toDate]);
+
+  useEffect(() => {
     fetchReport();
-  }, [activeReport]);
+  }, [fetchReport]);
 
-  const chartData = reportData.length > 0
-    ? reportData.map((d: any) => ({ name: d._id || d.name, value: d.total || d.value || 0, cash: d.cash || 0, online: d.online || 0 }))
-    : getMockData(activeReport).chartData;
-  const tableData = chartData;
+  useRealtimeSync(fetchReport);
+
+  const chartData = useMemo(
+    () =>
+      reportData.map((d: any, idx: number) => ({
+        name: d._id || d.name || `Row ${idx + 1}`,
+        value: Number(d.total ?? d.value ?? 0),
+        cash: Number(d.cash ?? 0),
+        online: Number(d.online ?? 0),
+        color: COLORS[idx % COLORS.length],
+      })),
+    [reportData]
+  );
+
+  const filteredRows = useMemo(
+    () => smartFilterAndSort(chartData, deferredRowSearch),
+    [chartData, deferredRowSearch]
+  );
+
+  const paginatedRows = useMemo(
+    () => filteredRows.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [filteredRows, currentPage, itemsPerPage]
+  );
+
+  const totalReportSum = useMemo(
+    () => filteredRows.reduce((s: number, r: any) => s + (Number(r.value) || 0), 0),
+    [filteredRows]
+  );
+
   const chartType = activeReport.includes('Collection') ? 'pie' : 'area';
-
 
   const handleExport = (format: 'csv' | 'pdf' | 'print') => {
     if (format === 'csv') {
-      const filename = `${activeReport.replace(/\s+/g, '_')}_${fromDate}`;
-      exportToCSV(filename, tableData);
+      exportToCSV(`${activeReport.replace(/\s+/g, '_')}_${fromDate}`, chartData);
     } else {
-      alert(`Generating ${format.toUpperCase()} for ${activeReport}...`);
+      window.print();
     }
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] animate-in fade-in duration-500">
-      
-      {/* Horizontal Report Navigation */}
-      <div className="mb-4">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Financial Reports</h2>
-        
-        <div className="flex overflow-x-auto hide-scrollbar pb-2">
-          <div className="flex space-x-6">
-            {reportCategories.map((cat, idx) => (
-              <div key={idx} className="flex flex-col">
-                <span className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2 pl-2">
-                  {cat.group}
-                </span>
-                <div className="flex space-x-2">
-                  {cat.reports.map(type => (
-                    <button
-                      key={type}
-                      onClick={() => setActiveReport(type)}
-                      className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${
-                        activeReport === type 
-                          ? 'bg-orange-600 text-white border-orange-600 shadow-md' 
-                          : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-gray-300'
-                      }`}
-                    >
-                      {type}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+    <div className="flex flex-col gap-5 animate-in fade-in duration-500 pb-10">
+      <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl p-5 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-[#EDE2CF]">
+          <div>
+            <h2 className="text-xl font-bold text-[#49332C]">Financial Reports</h2>
+            <p className="text-xs text-[#49332C]/70 mt-0.5">Database-aggregated revenue and financial reports.</p>
           </div>
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#FAF7EF] text-[#652D27] border border-[#EDE2CF] w-fit">
+            Active: {activeReport}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-5 items-start">
+          {reportCategories.map((cat, idx) => (
+            <div key={idx} className="flex flex-col gap-2">
+              <span className="text-[11px] font-bold text-[#C69A45] uppercase tracking-[0.14em] pl-1">{cat.group}</span>
+              <div className="flex flex-wrap gap-2">
+                {cat.reports.map((type) => (
+                  <button
+                    key={type}
+                    onClick={() => setActiveReport(type)}
+                    className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all border ${
+                      activeReport === type
+                        ? 'bg-[#652D27] text-[#FAF7EF] border-[#652D27] ring-2 ring-[#C69A45]/40 shadow-sm'
+                        : 'bg-[#FAF7EF] text-[#49332C] border-[#EDE2CF] hover:border-[#C69A45] hover:bg-[#FFFFFF]'
+                    }`}
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Main Report Area */}
-      <div className="flex-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm flex flex-col overflow-hidden min-h-0">
-        
-        {/* Toolbar & Filters */}
-        <div className="p-5 border-b border-gray-100 dark:border-gray-700 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 bg-gray-50 dark:bg-gray-900/50">
+      <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl shadow-sm flex flex-col overflow-hidden">
+        <div className="px-6 py-5 border-b border-[#C69A45]/35 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 bg-[#652D27] text-[#FAF7EF]">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{activeReport}</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Financial metrics based on selected date range.</p>
+            <h2 className="text-xl font-bold text-[#FAF7EF]">{activeReport}</h2>
+            <p className="text-xs text-[#FAF7EF]/80 mt-1">Aggregated from MongoDB transactions.</p>
           </div>
 
-          <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-4 w-full xl:w-auto">
-            {/* Date Picker Group */}
-            <div className="flex flex-col sm:flex-row items-center gap-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-1 shadow-sm w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-3 w-full xl:w-auto">
+            <div className="flex items-center gap-2 bg-[#FAF7EF] border border-[#C69A45]/45 rounded-xl p-1 shadow-sm">
               <div className="relative">
-                <Calendar className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <input 
-                  type="date" 
-                  value={fromDate} 
-                  onChange={e => setFromDate(e.target.value)}
-                  className="pl-8 pr-3 py-2 text-sm bg-transparent outline-none text-gray-700 dark:text-gray-300 font-medium"
+                <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#652D27]" />
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="pl-8 pr-2.5 py-1.5 text-sm bg-transparent outline-none text-[#49332C] font-semibold"
                 />
               </div>
-              <span className="text-gray-400 font-bold">to</span>
+              <span className="text-[#C69A45] font-bold text-xs uppercase">to</span>
               <div className="relative">
-                <Calendar className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <input 
-                  type="date" 
-                  value={toDate} 
-                  onChange={e => setToDate(e.target.value)}
-                  className="pl-8 pr-3 py-2 text-sm bg-transparent outline-none text-gray-700 dark:text-gray-300 font-medium"
+                <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#652D27]" />
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="pl-8 pr-2.5 py-1.5 text-sm bg-transparent outline-none text-[#49332C] font-semibold"
                 />
               </div>
             </div>
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center gap-2 sm:border-l sm:pl-3 border-gray-200 dark:border-gray-700 w-full sm:w-auto">
-              <button onClick={() => handleExport('print')} className="flex-1 sm:flex-none flex justify-center p-2.5 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 rounded-lg transition-colors border border-gray-200 dark:border-gray-600" title="Print">
-                <Printer className="h-5 w-5" />
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={fetchReport} className="p-2 bg-[#FAF7EF]/15 text-[#FAF7EF] rounded-xl border border-[#C69A45]/40 cursor-pointer" title="Refresh">
+                <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
               </button>
-              <button onClick={() => handleExport('csv')} className="flex-1 sm:flex-none flex items-center justify-center px-4 py-2.5 bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400 rounded-lg text-sm font-bold transition-colors border border-green-200 dark:border-green-800">
-                <FileSpreadsheet className="h-4 w-4 mr-2" /> Excel
+              <button onClick={() => handleExport('print')} className="p-2 bg-[#FAF7EF]/15 text-[#FAF7EF] rounded-xl border border-[#C69A45]/40 cursor-pointer" title="Print">
+                <Printer className="h-4 w-4" />
               </button>
-              <button onClick={() => handleExport('pdf')} className="flex-1 sm:flex-none flex items-center justify-center px-4 py-2.5 bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 rounded-lg text-sm font-bold transition-colors border border-red-200 dark:border-red-800">
-                <Download className="h-4 w-4 mr-2" /> PDF
+              <button onClick={() => handleExport('csv')} className="flex items-center px-4 py-2 bg-[#C69A45] text-[#49332C] rounded-xl text-sm font-bold cursor-pointer">
+                <FileSpreadsheet className="h-4 w-4 mr-1.5" /> Excel / CSV
+              </button>
+              <button onClick={() => handleExport('pdf')} className="flex items-center px-4 py-2 bg-[#FAF7EF] text-[#652D27] rounded-xl text-sm font-bold cursor-pointer">
+                <Download className="h-4 w-4 mr-1.5" /> Print / PDF
               </button>
             </div>
           </div>
         </div>
 
-        {/* Content Scroll Area */}
-        <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-8 bg-gray-50/50 dark:bg-gray-900/20">
-          
-          {/* Chart Section */}
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
-            <h3 className="font-bold text-gray-900 dark:text-white mb-6 flex items-center">
-              {chartType === 'area' ? <TrendingUp className="w-5 h-5 mr-2 text-blue-500" /> : 
-               chartType === 'pie' ? <PieChartIcon className="w-5 h-5 mr-2 text-green-500" /> : 
-               <BarChart3 className="w-5 h-5 mr-2 text-purple-500" />}
-              Visual Analytics
-            </h3>
-            
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+        <div className="p-6 flex flex-col gap-6 bg-[#FAF7EF]/60">
+          {error && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800">{error}</div>
+          )}
+
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-2xl overflow-hidden shadow-sm">
+            <div className="px-6 py-4 bg-[#FAF7EF] border-b border-[#EDE2CF] flex items-center justify-between">
+              <h3 className="font-bold text-[#49332C] flex items-center">
                 {chartType === 'area' ? (
-                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#f97316" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#f97316" stopOpacity={0}/>
-                      </linearGradient>
-                    </defs>
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#9ca3af'}} />
-                    <YAxis axisLine={false} tickLine={false} tick={{fill: '#9ca3af'}} tickFormatter={(val) => `₹${val/1000}k`} />
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                    <Tooltip formatter={(value: any) => [`₹${value}`, 'Revenue']} />
-                    <Area type="monotone" dataKey="value" stroke="#f97316" strokeWidth={3} fill="url(#colorVal)" />
-                  </AreaChart>
+                  <TrendingUp className="w-5 h-5 mr-2 text-[#C69A45]" />
                 ) : chartType === 'pie' ? (
-                  <PieChart>
-                    <Pie data={chartData} cx="50%" cy="50%" innerRadius={80} outerRadius={110} paddingAngle={5} dataKey="value">
-                      {chartData.map((entry: any, index: number) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value: any) => `₹${value.toLocaleString()}`} />
-                    <Legend />
-                  </PieChart>
+                  <PieChartIcon className="w-5 h-5 mr-2 text-[#C69A45]" />
                 ) : (
-                  <BarChart data={chartData}>
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#9ca3af'}} />
-                    <YAxis axisLine={false} tickLine={false} tick={{fill: '#9ca3af'}} tickFormatter={(val) => `₹${val/1000}k`} />
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                    <Tooltip formatter={(value: any) => [`₹${value}`, 'Revenue']} cursor={{fill: 'transparent'}} />
-                    <Bar dataKey="value" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-                  </BarChart>
+                  <BarChart3 className="w-5 h-5 mr-2 text-[#C69A45]" />
                 )}
-              </ResponsiveContainer>
+                Visual Analytics
+              </h3>
+              <span className="text-xs font-semibold text-[#652D27] bg-[#FFFFFF] px-2.5 py-1 rounded-full border border-[#EDE2CF]">
+                {chartData.length} periods
+              </span>
+            </div>
+
+            <div className="h-[280px] w-full p-6">
+              {chartData.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-sm text-[#49332C]/60">
+                  No records found for this report period.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  {chartType === 'pie' ? (
+                    <PieChart>
+                      <Pie data={chartData} cx="50%" cy="50%" innerRadius={70} outerRadius={100} paddingAngle={4} dataKey="value">
+                        {chartData.map((entry: any, index: number) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(value: any) => `₹${Number(value).toLocaleString('en-IN')}`} />
+                      <Legend />
+                    </PieChart>
+                  ) : (
+                    <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#652D27" stopOpacity={0.22} />
+                          <stop offset="95%" stopColor="#652D27" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#49332C' }} />
+                      <YAxis axisLine={false} tickLine={false} tick={{ fill: '#49332C' }} tickFormatter={(val) => `₹${val}`} />
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EDE2CF" />
+                      <Tooltip formatter={(value: any) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Revenue']} />
+                      <Area type="monotone" dataKey="value" stroke="#652D27" strokeWidth={3} fill="url(#colorVal)" />
+                    </AreaChart>
+                  )}
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
 
-          {/* Data Grid Section */}
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm overflow-hidden flex-1">
-             <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center bg-gray-50 dark:bg-gray-900/50">
-               <h3 className="font-bold text-gray-900 dark:text-white flex items-center">
-                 <FileSpreadsheet className="w-5 h-5 mr-2 text-gray-400" /> Detailed Records
-               </h3>
-               <div className="relative">
-                 <input 
-                  type="text" 
-                  placeholder="Filter rows..." 
-                  className="pl-8 pr-4 py-1.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 outline-none"
-                 />
-                 <Filter className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-               </div>
-             </div>
-             
-             <div className="overflow-x-auto">
-               <table className="w-full text-left whitespace-nowrap min-w-max">
-                  <thead>
-                    <tr className="bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-200 dark:border-gray-700">
-                      {Object.keys(tableData[0]).map(header => (
-                        <th key={header} className="px-6 py-4 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                          {header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {tableData.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors">
-                        {Object.entries(row).map(([key, val]: [string, any], vIdx) => (
-                          <td key={vIdx} className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">
-                            {typeof val === 'number' && (key.includes('Total') || key.includes('Cash') || key.includes('Online') || key.includes('Revenue') || key.includes('Amount'))
-                              ? <span className="font-bold text-gray-900 dark:text-white">₹{val.toLocaleString()}</span>
-                              : val}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-               </table>
-             </div>
-          </div>
+          <div className="bg-[#FFFFFF] border border-[#EDE2CF] rounded-xl shadow-xs overflow-hidden flex-1">
+            <ListToolbar
+              searchQuery={rowSearch}
+              onSearchChange={(val) => {
+                setRowSearch(val);
+                setCurrentPage(1);
+              }}
+              placeholder="Fuzzy search period, cash, online, revenue..."
+              onRefresh={fetchReport}
+              isLoading={isLoading}
+              totalCount={chartData.length}
+              filteredCount={filteredRows.length}
+              rightSlot={
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#652D27] text-[#FAF7EF]">
+                  Total: ₹{totalReportSum.toLocaleString('en-IN')}
+                </span>
+              }
+            />
 
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-[#FAF7EF] border-b border-[#EDE2CF]">
+                    <th className="px-4 py-2.5 text-[11px] font-bold text-[#652D27] uppercase">Period</th>
+                    <th className="px-4 py-2.5 text-[11px] font-bold text-[#652D27] uppercase text-right">Cash</th>
+                    <th className="px-4 py-2.5 text-[11px] font-bold text-[#652D27] uppercase text-right">Online</th>
+                    <th className="px-4 py-2.5 text-[11px] font-bold text-[#652D27] uppercase text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDE2CF]/70">
+                  {paginatedRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-10 text-center text-[#49332C]/60">
+                        No report rows found.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedRows.map((row: any, idx: number) => (
+                      <tr key={idx} className="hover:bg-[#FAF7EF]/60">
+                        <td className="px-4 py-2.5 font-semibold text-[#49332C]">{row.name}</td>
+                        <td className="px-4 py-2.5 text-right text-[#49332C]">₹{(row.cash || 0).toLocaleString('en-IN')}</td>
+                        <td className="px-4 py-2.5 text-right text-[#49332C]">₹{(row.online || 0).toLocaleString('en-IN')}</td>
+                        <td className="px-4 py-2.5 text-right font-bold text-[#652D27]">₹{(row.value || 0).toLocaleString('en-IN')}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredRows.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setItemsPerPage}
+            />
+          </div>
         </div>
       </div>
     </div>

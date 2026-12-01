@@ -3,76 +3,98 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-primary: #6366F1;
-  --color-primary-dark: #818CF8;
-  --color-secondary: #A855F7;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
-  
-  /* Light mode colors */
-  --color-background: #F3F4F6;
-  --color-card: rgba(255, 255, 255, 0.7);
-  --color-border: rgba(229, 231, 235, 0.5);
+  /* TIRTHA Brand Palette */
+  --color-primary: #652D27;
+  --color-primary-dark: #C69A45;
+  --color-secondary: #C69A45;
+  --color-success: #652D27;
+  --color-warning: #C69A45;
+  --color-danger: #652D27;
+
+  --color-background: #FAF7EF;
+  --color-card: #FFFFFF;
+  --color-border: #EDE2CF;
+
+  --color-white: #FFFFFF;
+  --color-gray-50: #FAF7EF;
+  --color-gray-100: #FAF7EF;
+  --color-gray-200: #EDE2CF;
+  --color-gray-300: #EDE2CF;
+  --color-gray-400: rgba(73, 51, 44, 0.55);
+  --color-gray-500: rgba(73, 51, 44, 0.72);
+  --color-gray-600: rgba(73, 51, 44, 0.86);
+  --color-gray-700: #49332C;
+  --color-gray-800: #49332C;
+  --color-gray-900: #49332C;
+
+  --color-red-50: #FAF7EF;
+  --color-red-400: #C69A45;
+  --color-red-600: #652D27;
+  --color-red-900: #49332C;
+  --color-slate-300: #EDE2CF;
+  --color-slate-400: rgba(250, 247, 239, 0.72);
+  --color-slate-500: rgba(250, 247, 239, 0.55);
+  --color-slate-600: rgba(198, 154, 69, 0.45);
+  --color-slate-700: rgba(198, 154, 69, 0.3);
+  --color-slate-800: #361E1A;
+  --color-slate-900: #2B1815;
 }
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: var(--color-background);
-  color: #111827;
-  /* Beautiful mesh gradient for light mode */
-  background-image: 
-    radial-gradient(at 40% 20%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
-    radial-gradient(at 80% 0%, rgba(168, 85, 247, 0.15) 0px, transparent 50%),
-    radial-gradient(at 0% 50%, rgba(236, 72, 153, 0.15) 0px, transparent 50%);
-  background-attachment: fixed;
+  background-color: #FAF7EF;
+  color: #49332C;
 }
 
 .dark body {
-  background-color: #0F172A;
-  color: #F8FAFC;
-  /* Beautiful mesh gradient for dark mode */
-  background-image: 
-    radial-gradient(at 40% 20%, rgba(99, 102, 241, 0.25) 0px, transparent 50%),
-    radial-gradient(at 80% 0%, rgba(168, 85, 247, 0.25) 0px, transparent 50%),
-    radial-gradient(at 0% 50%, rgba(236, 72, 153, 0.25) 0px, transparent 50%);
-  background-attachment: fixed;
+  background-color: #2B1815;
+  color: #FAF7EF;
 }
 
-/* Custom Scrollbar - Sleeker & Glassy */
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent; 
+  background: #FAF7EF;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.3); 
+  background: #EDE2CF;
   border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(156, 163, 175, 0.5); 
+  background: #C69A45;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1); 
+  background: rgba(198, 154, 69, 0.35);
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2); 
+  background: #C69A45;
 }
 
-/* Base Form Inputs (Glassmorphic) */
-.input-field {
-  @apply h-12 rounded-2xl border border-gray-200/50 dark:border-gray-700/50 bg-white/50 dark:bg-gray-900/50 backdrop-blur-md px-4 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:border-primary/50 dark:focus:border-primary-dark/50 focus:ring-2 focus:ring-primary/20 transition-all w-full;
+/* Base Form Inputs */
+@layer components {
+  .input-field {
+    @apply h-12 rounded-xl border border-[#EDE2CF] dark:border-[#C69A45]/30 bg-[#FAF7EF]/50 dark:bg-[#3A211D] py-2 pr-4 pl-4 text-sm text-[#49332C] dark:text-[#FAF7EF] placeholder:text-[#49332C]/45 focus:bg-[#FFFFFF] focus:outline-none focus:border-[#652D27] dark:focus:border-[#C69A45] focus:ring-2 focus:ring-[#C69A45]/25 transition-all w-full;
+  }
+
+  .input-label {
+    @apply block text-sm font-semibold text-[#49332C] dark:text-[#FAF7EF] mb-1.5;
+  }
+
+  /* Dashboard Card Utility */
+  .glass-card {
+    @apply bg-[#FFFFFF] dark:bg-[#361E1A] border border-[#EDE2CF] dark:border-[#C69A45]/30 shadow-xl;
+  }
 }
 
-.input-label {
-  @apply block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2;
-}
-
-/* Glass Card Utility - used by JS transformer */
-.glass-card {
-  @apply bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl border border-white/40 dark:border-gray-700/50 shadow-xl;
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 100px #FAF7EF inset;
+  -webkit-text-fill-color: #49332C;
+  transition: background-color 5000s ease-in-out 0s;
 }

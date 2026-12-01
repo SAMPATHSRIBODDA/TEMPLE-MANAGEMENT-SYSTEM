@@ -49,7 +49,7 @@ const modules = [
   {
     icon: Smartphone,
     title: "Mobile Booking",
-    desc: "Let devotees book darshan, poojas, and laddu prasadam directly from the TempleSphere mobile app — anytime, anywhere.",
+    desc: "Let devotees book darshan, poojas, and laddu prasadam directly from the TIRTHA mobile app — anytime, anywhere.",
   },
   {
     icon: TrendingUp,
@@ -63,7 +63,7 @@ export function ModuleShowcase() {
   const current = modules[active];
 
   return (
-    <section className="py-24 bg-muted/20">
+    <section className="py-24 bg-[#FFFFFF] border-y border-[#EDE2CF]">
       <div className="container mx-auto px-4 md:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -72,14 +72,14 @@ export function ModuleShowcase() {
           transition={{ duration: 0.5 }}
           className="text-center mb-14"
         >
-          <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary mb-4">
+          <span className="inline-block px-3.5 py-1 rounded-full text-xs font-semibold bg-[#FAF7EF] text-[#652D27] border border-[#C69A45]/45 mb-4">
             Module Explorer
           </span>
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-[#49332C] mb-4">
             Every Module, One Platform
           </h2>
-          <p className="text-muted-foreground text-lg max-w-xl mx-auto">
-            Click any module to explore what TempleSphere does for that area of temple operations.
+          <p className="text-[#49332C]/80 text-lg max-w-xl mx-auto">
+            Click any module to explore what TIRTHA does for that area of temple operations.
           </p>
         </motion.div>
 
@@ -91,12 +91,12 @@ export function ModuleShowcase() {
                 onClick={() => setActive(i)}
                 className={`flex flex-col items-start gap-2 p-4 rounded-xl border text-left transition-all duration-200 ${
                   active === i
-                    ? "bg-primary text-primary-foreground border-primary shadow-md"
-                    : "bg-white text-foreground border-border hover:border-primary/40 hover:bg-primary/5"
+                    ? "bg-[#652D27] text-[#FAF7EF] border-[#652D27] shadow-md"
+                    : "bg-[#FAF7EF] text-[#49332C] border-[#EDE2CF] hover:border-[#C69A45]"
                 }`}
                 data-testid={`button-module-${title.toLowerCase().replace(/ /g, "-")}`}
               >
-                <Icon size={18} className={active === i ? "text-primary-foreground" : "text-primary"} />
+                <Icon size={18} className={active === i ? "text-[#C69A45]" : "text-[#652D27]"} />
                 <span className="text-sm font-medium">{title}</span>
               </button>
             ))}
@@ -110,21 +110,21 @@ export function ModuleShowcase() {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -16 }}
                 transition={{ duration: 0.25 }}
-                className="bg-white border rounded-2xl p-8 shadow-sm h-full"
+                className="bg-[#FAF7EF] text-[#49332C] border border-[#EDE2CF] rounded-2xl p-8 shadow-sm h-full"
               >
-                <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mb-6">
-                  <current.icon size={28} className="text-primary" />
+                <div className="w-14 h-14 rounded-2xl bg-[#FFFFFF] border border-[#EDE2CF] flex items-center justify-center mb-6">
+                  <current.icon size={28} className="text-[#652D27]" />
                 </div>
-                <h3 className="text-xl font-bold mb-3">{current.title}</h3>
-                <p className="text-muted-foreground leading-relaxed">{current.desc}</p>
-                <div className="mt-8 p-4 rounded-xl bg-muted/40 border">
+                <h3 className="text-xl font-bold text-[#49332C] mb-3">{current.title}</h3>
+                <p className="text-[#49332C]/80 leading-relaxed">{current.desc}</p>
+                <div className="mt-8 p-4 rounded-xl bg-[#FFFFFF] border border-[#EDE2CF]">
                   <div className="flex items-center gap-2 mb-3">
-                    <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                    <span className="text-xs text-muted-foreground font-medium">Live preview</span>
+                    <div className="w-2 h-2 rounded-full bg-[#C69A45]"></div>
+                    <span className="text-xs text-[#652D27] font-medium">Live module preview</span>
                   </div>
                   <div className="space-y-2">
                     {[1, 2, 3].map((n) => (
-                      <div key={n} className="h-3 bg-muted rounded-full" style={{ width: `${100 - n * 12}%` }} />
+                      <div key={n} className="h-3 bg-[#EDE2CF] rounded-full" style={{ width: `${100 - n * 12}%` }} />
                     ))}
                   </div>
                 </div>

@@ -2,32 +2,160 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-orange-50: #fff7ed;
-  --color-orange-100: #ffedd5;
-  --color-orange-200: #fed7aa;
-  --color-orange-500: #f97316;
-  --color-orange-600: #ea580c;
-  --color-orange-700: #c2410c;
+  /* TIRTHA Brand Palette:
+     Primary: Divine Maroon #652D27
+     Secondary: Antique Gold #C69A45
+     Background: Sacred Ivory #FAF7EF
+     Dashboard: Pure White #FFFFFF
+     Text: Temple Brown #49332C
+     Borders/Cards: Soft Sand #EDE2CF
+  */
+  --color-orange-50: #FAF7EF;
+  --color-orange-100: #EDE2CF;
+  --color-orange-200: #EDE2CF;
+  --color-orange-300: #C69A45;
+  --color-orange-400: #C69A45;
+  --color-orange-500: #652D27;
+  --color-orange-600: #652D27;
+  --color-orange-700: #652D27;
+  --color-orange-800: #49332C;
+  --color-orange-900: #49332C;
+
+  --color-amber-50: #FAF7EF;
+  --color-amber-100: #EDE2CF;
+  --color-amber-200: #EDE2CF;
+  --color-amber-300: #C69A45;
+  --color-amber-400: #C69A45;
+  --color-amber-500: #C69A45;
+  --color-amber-600: #652D27;
+  --color-amber-700: #652D27;
+  --color-amber-900: #49332C;
+
+  --color-indigo-50: #FAF7EF;
+  --color-indigo-100: #EDE2CF;
+  --color-indigo-400: #C69A45;
+  --color-indigo-500: #652D27;
+  --color-indigo-600: #652D27;
+  --color-indigo-700: #652D27;
+
+  --color-purple-50: #FAF7EF;
+  --color-purple-100: #EDE2CF;
+  --color-purple-500: #C69A45;
+  --color-purple-600: #652D27;
+  --color-purple-700: #652D27;
+
+  --color-blue-50: #FAF7EF;
+  --color-blue-100: #EDE2CF;
+  --color-blue-500: #C69A45;
+  --color-blue-600: #652D27;
+  --color-blue-700: #652D27;
+
+  --color-sky-100: #EDE2CF;
+  --color-sky-700: #652D27;
+  --color-teal-100: #EDE2CF;
+  --color-teal-700: #652D27;
+  --color-cyan-600: #652D27;
+  --color-cyan-100: #EDE2CF;
+  --color-pink-600: #652D27;
+  --color-pink-100: #EDE2CF;
+  --color-yellow-600: #C69A45;
+  --color-yellow-100: #FAF7EF;
+
+  --color-emerald-50: #FAF7EF;
+  --color-emerald-100: #EDE2CF;
+  --color-emerald-200: #EDE2CF;
+  --color-emerald-400: #C69A45;
+  --color-emerald-500: #652D27;
+  --color-emerald-600: #652D27;
+  --color-emerald-700: #49332C;
+  --color-emerald-800: #49332C;
+  --color-emerald-900: #49332C;
+
+  --color-green-50: #FAF7EF;
+  --color-green-100: #EDE2CF;
+  --color-green-200: #EDE2CF;
+  --color-green-400: #C69A45;
+  --color-green-500: #652D27;
+  --color-green-600: #652D27;
+  --color-green-700: #49332C;
+  --color-green-800: #49332C;
+  --color-green-900: #49332C;
+
+  --color-red-50: #FAF7EF;
+  --color-red-100: #EDE2CF;
+  --color-red-200: #EDE2CF;
+  --color-red-400: #C69A45;
+  --color-red-500: #652D27;
+  --color-red-600: #652D27;
+  --color-red-700: #652D27;
+  --color-red-800: #49332C;
+  --color-red-900: #49332C;
+
+  --color-rose-50: #FAF7EF;
+  --color-rose-100: #EDE2CF;
+  --color-rose-200: #EDE2CF;
+  --color-rose-400: #C69A45;
+  --color-rose-500: #652D27;
+  --color-rose-600: #652D27;
+  --color-rose-700: #652D27;
+  --color-rose-800: #49332C;
+  --color-rose-900: #49332C;
+
+  --color-white: #FFFFFF;
+  --color-gray-50: #FAF7EF;
+  --color-gray-100: #FAF7EF;
+  --color-gray-200: #EDE2CF;
+  --color-gray-300: #EDE2CF;
+  --color-gray-400: rgba(73, 51, 44, 0.55);
+  --color-gray-500: rgba(73, 51, 44, 0.72);
+  --color-gray-600: rgba(73, 51, 44, 0.86);
+  --color-gray-700: #49332C;
+  --color-gray-800: #49332C;
+  --color-gray-900: #49332C;
+  --color-gray-950: #2B1815;
+}
+
+html {
+  font-size: 14px;
 }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
-  background-color: #f9fafb;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #FAF7EF;
+  color: #49332C;
 }
 
-/* Custom Scrollbar for better visibility */
+.dark body {
+  background-color: #2B1815;
+  color: #FAF7EF;
+}
+
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #f8fafc;
+  background: #FAF7EF;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #EDE2CF;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #C69A45;
+}
+
+.hide-scrollbar,
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.hide-scrollbar::-webkit-scrollbar,
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }

@@ -1,168 +1,410 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useTheme } from 'react-native-paper';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  Image,
+} from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from '../components/Text';
 import { Skeleton } from '../components/Skeleton';
-import { ms, vs } from '../utils/responsive';
+import { EmptyState } from '../components/EmptyState';
+import { StandardHeader } from '../components/StandardHeader';
 import { useBranding } from '../branding/brandingContext';
-import { RootStackParamList } from '../navigation/RootNavigator';
+import { apiFetch, API_BASE_URL } from '../config/api';
+import { useAuth } from '../contexts/AuthContext';
 
-const MOCK_SEVAS = [
-  { id: '1', title: 'Kalyanam', description: 'Sacred marriage ceremony of the deities.', price: '₹ 1000', duration: '2 Hours' },
-  { id: '2', title: 'Suprabhata Seva', description: 'Early morning awakening ritual.', price: '₹ 250', duration: '30 Mins' },
-  { id: '3', title: 'Abhishekam', description: 'Holy bath offered to the main deity.', price: '₹ 500', duration: '1 Hour' },
-  { id: '4', title: 'Sahasranamarchana', description: 'Chanting of 1000 holy names.', price: '₹ 200', duration: '45 Mins' },
-  { id: '5', title: 'Vastralankarana', description: 'Offering of new vastram (clothes) to the deity.', price: '₹ 2000', duration: 'N/A' },
-];
+interface ServiceItem {
+  id: string;
+  category: 'darshan' | 'pooja' | 'hall' | 'prasadam' | 'donation';
+  title: string;
+  subtitle: string;
+  price: string;
+  image?: any;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  route: string;
+  params?: any;
+}
 
 export const SevasScreen = ({ navigation }: any) => {
-  const theme = useTheme();
-  const styles = makeStyles(theme);
   const { branding } = useBranding();
-  
+  const { accessToken } = useAuth();
+
+  const [activeTab, setActiveTab] = useState<'all' | 'darshan' | 'pooja' | 'hall' | 'prasadam' | 'donation'>('all');
+  const [poojas, setPoojas] = useState<any[]>([]);
+  const [ticketCategories, setTicketCategories] = useState<any[]>([]);
+  const [venues, setVenues] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    // Initial load simulation
-    setTimeout(() => setLoading(false), 1000);
-  }, []);
+  const loadAllServices = useCallback(async () => {
+    try {
+      const tId = branding?.id && branding.id !== 'tirtha-default' ? branding.id : '';
+      const [poojasRes, ticketsRes, venuesRes] = await Promise.all([
+        apiFetch(`/pujas?limit=50${tId ? `&templeId=${encodeURIComponent(tId)}` : ''}`, {}, accessToken).catch(() => null),
+        fetch(`${API_BASE_URL}/ticket-categories${tId ? `?templeId=${encodeURIComponent(tId)}` : ''}`)
+          .then((r) => r.json())
+          .catch(() => null),
+        fetch(`${API_BASE_URL}/function-venues/public${tId ? `?templeId=${encodeURIComponent(tId)}` : ''}`)
+          .then((r) => r.json())
+          .catch(() => null),
+      ]);
 
-  const onRefresh = React.useCallback(() => {
-    setRefreshing(true);
-    setTimeout(() => {
+      if (poojasRes?.success && Array.isArray(poojasRes.data)) {
+        setPoojas(poojasRes.data.filter((s: any) => s.status !== 'inactive'));
+      }
+      if (ticketsRes?.success && Array.isArray(ticketsRes.data)) {
+        setTicketCategories(ticketsRes.data.filter((t: any) => t.isActive));
+      }
+      if (venuesRes?.success && Array.isArray(venuesRes.data)) {
+        setVenues(venuesRes.data.filter((v: any) => v.isActive !== false));
+      }
+    } catch (e) {
+      console.warn('Failed to load sanctuary services:', e);
+    } finally {
+      setLoading(false);
       setRefreshing(false);
-    }, 1500);
-  }, []);
+    }
+  }, [accessToken, branding?.id]);
+
+  useEffect(() => {
+    loadAllServices();
+  }, [loadAllServices]);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadAllServices();
+  }, [loadAllServices]);
+
+  // Map dynamic ticket passes from DB
+  const mappedTickets: ServiceItem[] = ticketCategories.map((t) => ({
+    id: `ticket-${t._id}`,
+    category: 'darshan',
+    title: t.name,
+    subtitle: `${t.sectionName || 'Darshan Pass'} • ${t.description || 'Sanctuary Entry'}`,
+    price: t.price === 0 ? 'FREE' : `₹${t.price}`,
+    icon: 'ticket-confirmation-outline',
+    route: 'EntryTickets',
+    image: require('../../assets/icons/tickets.png'),
+  }));
+
+  // Map poojas dynamically from DB
+  const mappedPoojas: ServiceItem[] = poojas.map((p) => ({
+    id: `pooja-${p._id}`,
+    category: 'pooja',
+    title: p.name,
+    subtitle: `${p.deityName || 'Sanctuary Deity'} • ${p.duration || 'Special Seva'}`,
+    price: `₹${p.price || 0}`,
+    icon: 'fire',
+    route: 'PoojaBooking',
+    params: { poojaId: p._id },
+    image: require('../../assets/icons/pooja.png'),
+  }));
+
+  // Map venues / halls dynamically from DB
+  const mappedVenues: ServiceItem[] = venues.map((v) => ({
+    id: `venue-${v._id}`,
+    category: 'hall',
+    title: v.name,
+    subtitle: `${v.type || 'Mandapam'} • Capacity: ${v.capacity || 500} guests`,
+    price: `₹${(v.rentPerDay || v.basePrice || 0).toLocaleString('en-IN')}`,
+    icon: 'home-heart',
+    route: 'FunctionBooking',
+    params: { venueId: v._id },
+    image: require('../../assets/icons/tickets.png'),
+  }));
+
+  // Core offerings (Hundi & Darshan scheduler)
+  const coreDevotionalServices: ServiceItem[] = [
+    {
+      id: 'hundi-annadanam',
+      category: 'donation',
+      title: 'E-Hundi & Annadanam',
+      subtitle: 'Pious contributions to sanctuary funds',
+      price: 'Devotee Choice',
+      icon: 'hand-heart',
+      route: 'Donations',
+      image: require('../../assets/icons/donate.png'),
+    },
+  ];
+
+  // Combine services dynamically
+  const allServicesList = [
+    ...mappedTickets,
+    ...mappedPoojas,
+    ...mappedVenues,
+    ...coreDevotionalServices,
+  ];
+
+  // Filter based on active category
+  const filteredServices =
+    activeTab === 'all'
+      ? allServicesList
+      : allServicesList.filter((s) => s.category === activeTab);
+
+  const TABS = [
+    { key: 'all', label: 'All Services' },
+    { key: 'darshan', label: 'Darshan Passes' },
+    { key: 'pooja', label: 'Poojas' },
+    { key: 'hall', label: 'Function Halls' },
+    { key: 'donation', label: 'Donations' },
+  ];
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={styles.header}>
-        <Text variant="h2" color={theme.colors.primary}>Temple Sevas</Text>
-        <Text variant="body2" color={theme.colors.onSurfaceVariant} style={{ marginTop: vs(4) }}>
-          Book sacred rituals at {branding?.name || 'the temple'}
-        </Text>
+    <View style={styles.container}>
+      {/* Universal Sacred Header */}
+      <StandardHeader
+        title="Sanctuary Services"
+        subtitle={branding?.name || 'TIRTHA Sacred Sanctuary'}
+        rightIcon="calendar-multiselect"
+        onRightPress={() => navigation.navigate('DarshanBooking')}
+      />
+
+      {/* Category Pills Strip */}
+      <View style={styles.tabBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabScroll}>
+          {TABS.map((tab) => {
+            const isSelected = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setActiveTab(tab.key as any)}
+                style={[styles.tabPill, isSelected && styles.tabPillActive]}
+                activeOpacity={0.8}
+              >
+                <Text
+                  variant="caption"
+                  color={isSelected ? '#FAF7EF' : '#49332C'}
+                  style={[styles.tabLabel, isSelected && styles.tabLabelActive]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      <ScrollView 
-        contentContainerStyle={styles.scrollContent} 
+      {/* Main Content Area */}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={onRefresh} 
-            tintColor={theme.colors.primary} 
-            colors={[theme.colors.primary]}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#652D27" />}
       >
         {loading ? (
-          <>
-            {[1, 2, 3, 4].map(i => (
-              <View key={i} style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <Skeleton width="60%" height={vs(24)} />
-                  <Skeleton width="20%" height={vs(24)} borderRadius={ms(4)} />
-                </View>
-                <Skeleton width="100%" height={vs(16)} style={{ marginBottom: vs(8) }} />
-                <Skeleton width="80%" height={vs(16)} style={{ marginBottom: vs(16) }} />
-                <View style={styles.cardFooter}>
-                  <Skeleton width="30%" height={vs(20)} />
-                  <Skeleton width="40%" height={vs(36)} borderRadius={ms(18)} />
-                </View>
-              </View>
-            ))}
-          </>
+          [1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} height={100} borderRadius={14} style={{ marginBottom: 12 }} />
+          ))
+        ) : filteredServices.length === 0 ? (
+          <EmptyState
+            icon="hand-heart-outline"
+            title="No Services Available"
+            subtitle="No offerings listed in this category."
+            actionLabel="View All Services"
+            onAction={() => setActiveTab('all')}
+          />
         ) : (
-          MOCK_SEVAS.map((seva) => (
-            <View key={seva.id} style={styles.card}>
-              <View style={styles.cardHeader}>
-                <Text variant="h3" style={{ flex: 1, marginRight: ms(16) }}>{seva.title}</Text>
-                <Text variant="h3" color={theme.colors.primary}>{seva.price}</Text>
+          filteredServices.map((service) => (
+            <TouchableOpacity
+              key={service.id}
+              activeOpacity={0.88}
+              style={styles.serviceCard}
+              onPress={() => {
+                if (service.params) {
+                  navigation.navigate(service.route, service.params);
+                } else {
+                  navigation.navigate(service.route);
+                }
+              }}
+            >
+              <View style={styles.cardIconBox}>
+                {service.image ? (
+                  <Image source={service.image} style={styles.cardServiceIcon} resizeMode="contain" />
+                ) : (
+                  <MaterialCommunityIcons name={service.icon} size={28} color="#652D27" />
+                )}
               </View>
-              
-              <Text variant="body2" color={theme.colors.onSurfaceVariant} style={styles.description}>
-                {seva.description}
-              </Text>
-              
-              <View style={styles.cardFooter}>
-                <View style={styles.durationRow}>
-                  <MaterialCommunityIcons name="clock-outline" size={ms(16)} color={theme.colors.onSurfaceVariant} />
-                  <Text variant="body2" color={theme.colors.onSurfaceVariant} style={{ marginLeft: ms(6) }}>
-                    {seva.duration}
+
+              <View style={styles.cardDetails}>
+                <View style={styles.cardTopLine}>
+                  <Text variant="body1" color="#49332C" style={styles.serviceTitle} numberOfLines={1}>
+                    {service.title}
                   </Text>
+                  <View style={styles.pricePill}>
+                    <Text variant="caption" color="#652D27" style={styles.priceText}>
+                      {service.price}
+                    </Text>
+                  </View>
                 </View>
 
-                <TouchableOpacity 
-                  style={[styles.bookBtn, { backgroundColor: theme.colors.primary }]}
-                  onPress={() => navigation.navigate('PoojaBooking')}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Book ${seva.title}`}
-                >
-                  <Text variant="body1" color="#FFF" style={{ fontWeight: 'bold' }}>Book Now</Text>
-                </TouchableOpacity>
+                <Text variant="caption" color="#666666" style={styles.serviceSubtitle} numberOfLines={2}>
+                  {service.subtitle}
+                </Text>
+
+                <View style={styles.cardActionRow}>
+                  <View style={styles.categoryBadge}>
+                    <Text variant="caption" color="#652D27" style={styles.categoryBadgeText}>
+                      {service.category.toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.bookNowButton}>
+                    <Text variant="caption" color="#FFFFFF" style={styles.bookNowText}>
+                      Book Now →
+                    </Text>
+                  </View>
+                </View>
               </View>
-            </View>
+            </TouchableOpacity>
           ))
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
-const makeStyles = (theme: any) => StyleSheet.create({
-  container: { flex: 1 },
-  header: {
-    padding: ms(16),
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FAF7EF',
+  },
+  tabBar: {
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.outline,
-    backgroundColor: theme.colors.surface,
-    marginBottom: vs(16),
+    borderBottomColor: '#EDE2CF',
+    paddingVertical: 10,
+  },
+  tabScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  tabPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#FAF7EF',
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
+  },
+  tabPillActive: {
+    backgroundColor: '#652D27',
+    borderColor: '#652D27',
+  },
+  tabLabel: {
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  tabLabelActive: {
+    fontWeight: '700',
+    color: '#FAF7EF',
   },
   scrollContent: {
-    paddingHorizontal: ms(16),
-    paddingBottom: vs(40),
+    padding: 16,
+    paddingBottom: 40,
   },
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: ms(12),
-    padding: ms(16),
-    marginBottom: vs(16),
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+  introBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FAF0DB',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(198, 154, 69, 0.4)',
+    marginBottom: 16,
+  },
+  serviceCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
     elevation: 2,
+    shadowColor: '#652D27',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    alignItems: 'center',
   },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: vs(8),
+  cardIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FAF7EF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#C69A45',
+    marginRight: 14,
   },
-  description: {
-    marginBottom: vs(16),
-    lineHeight: vs(20),
+  cardServiceIcon: {
+    width: 30,
+    height: 30,
   },
-  cardFooter: {
+  cardDetails: {
+    flex: 1,
+  },
+  cardTopLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.outline,
-    paddingTop: vs(16),
+    marginBottom: 4,
   },
-  durationRow: {
+  serviceTitle: {
+    fontWeight: '700',
+    fontSize: 14,
+    flex: 1,
+    marginRight: 8,
+  },
+  pricePill: {
+    backgroundColor: '#FAF0DB',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C69A45',
+  },
+  priceText: {
+    fontWeight: '700',
+    fontSize: 11,
+  },
+  serviceSubtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: 8,
+  },
+  cardActionRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  bookBtn: {
-    paddingHorizontal: ms(20),
-    paddingVertical: vs(8),
-    borderRadius: ms(20),
-  }
+  categoryBadge: {
+    backgroundColor: '#FAF7EF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#EDE2CF',
+  },
+  categoryBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  bookNowButton: {
+    backgroundColor: '#652D27',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  bookNowText: {
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+  },
 });

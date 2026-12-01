@@ -6,7 +6,9 @@ import { useTheme, Button, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Text } from '../../components/Text';
 import { ms, vs } from '../../utils/responsive';
+import { StandardHeader } from '../../components/StandardHeader';
 import { RootStackParamList } from '../../navigation/RootNavigator';
+import { API_BASE_URL } from '../../config/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GenericSectionBooking'>;
 
@@ -37,7 +39,7 @@ export const GenericSectionBookingScreen: React.FC<Props> = ({ route, navigation
   const [loading, setLoading] = useState(true);
   
   React.useEffect(() => {
-    fetch('http://10.0.2.2:5000/api/v1/ticket-categories')
+    fetch(`${API_BASE_URL}/ticket-categories`)
       .then(res => res.json())
       .then(data => {
         if (data.success && data.data) {
@@ -68,13 +70,12 @@ export const GenericSectionBookingScreen: React.FC<Props> = ({ route, navigation
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <MaterialCommunityIcons name="arrow-left" size={ms(24)} color={theme.colors.primary} />
-        </TouchableOpacity>
-        <Text variant="h2" color={theme.colors.primary}>{sectionName}</Text>
-      </View>
+    <View style={[styles.container, { backgroundColor: '#FAF7EF' }]}>
+      <StandardHeader
+        title={sectionName}
+        subtitle="Sanctuary Reservation"
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         
@@ -169,7 +170,7 @@ export const GenericSectionBookingScreen: React.FC<Props> = ({ route, navigation
           Proceed
         </Button>
       </View>
-    </SafeAreaView>
+    </View>
   );
 };
 

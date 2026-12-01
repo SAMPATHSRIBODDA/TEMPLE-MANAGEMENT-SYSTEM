@@ -1,35 +1,43 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
-import { 
-  BarChart3, 
-  Calendar, 
-  CreditCard, 
-  History, 
-  LayoutDashboard, 
-  LogOut, 
-  Package, 
-  Printer, 
-  Settings, 
-  Smartphone, 
-  Ticket, 
-  Users, 
-  Utensils, 
-  Wifi, 
-  WifiOff, 
-  Bell, 
+import {
+  BarChart3,
+  Calendar,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Printer,
+  Smartphone,
+  Ticket,
+  Users,
+  Utensils,
+  Wifi,
+  WifiOff,
+  Bell,
   RefreshCw,
   Wallet,
   FileSpreadsheet,
   Banknote,
   Settings2,
   Database,
-  Heart
+  Heart,
+  Menu,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radio,
+  Clock,
+  Building2,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useSyncStore } from '../store/syncStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { usePermissionsStore } from '../store/permissionsStore';
+import { useDashboardStore } from '../store/dashboardStore';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { triggerGlobalRefresh, useRealtimeSync } from '../hooks/useRealtimeSync';
 import api from '../services/api';
 
 export default function MainLayout() {
@@ -37,26 +45,66 @@ export default function MainLayout() {
   const { queue } = useSyncStore();
   const { defaultPrinter } = useSettingsStore();
   const { hasPermission } = usePermissionsStore();
+  const { socketConnected, isLoading: isGlobalSyncing, initializeRealtime, cleanupRealtime } = useDashboardStore();
+
   const location = useLocation();
+  const navigate = useNavigate();
+
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [showNotifications, setShowNotifications] = useState(false);
   const [templeData, setTempleData] = useState<any>(null);
+  const [dynamicSections, setDynamicSections] = useState<string[]>([]);
   const [hasOpenShift, setHasOpenShift] = useState<boolean | null>(null);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
-  // Initialize Global Keyboard Shortcuts
+  // Collapsible Sidebar States (desktop icon-rail + mobile drawer)
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tirtha_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
   useKeyboardShortcuts();
 
-  const [dynamicSections, setDynamicSections] = useState<string[]>([]);
-  const navigate = useNavigate();
+  useEffect(() => {
+    initializeRealtime();
+    return () => cleanupRealtime();
+  }, [initializeRealtime, cleanupRealtime]);
+
+  const toggleDesktopSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tirtha_sidebar_collapsed', String(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
+  };
+
+  // Close mobile drawer automatically on route change
+  useEffect(() => {
+    setIsMobileSidebarOpen(false);
+  }, [location.pathname]);
+
+  const handleGlobalRefresh = () => {
+    setIsManualRefreshing(true);
+    triggerGlobalRefresh();
+    setTimeout(() => setIsManualRefreshing(false), 600);
+  };
 
   const handleLogout = async () => {
     if (user?.role === 'Counter') {
       try {
         const res = await api.get('/shifts/current');
-        if (res.data.success && res.data.data.status === 'Open') {
+        if (res.data.success && res.data.data?.status === 'Open') {
           alert('You must submit your closing report before logging out.');
           navigate('/shift');
-          return; // Block logout
+          return;
         }
       } catch (err) {
         console.error('Failed to check shift status during logout:', err);
@@ -91,102 +139,96 @@ export default function MainLayout() {
 
     const handleShiftUpdate = () => checkShift();
     window.addEventListener('shiftUpdated', handleShiftUpdate);
-    
-    return () => {
-      window.removeEventListener('shiftUpdated', handleShiftUpdate);
-    };
+    return () => window.removeEventListener('shiftUpdated', handleShiftUpdate);
   }, [user, location.pathname, navigate]);
 
-  useEffect(() => {
-    fetch('http://localhost:5000/api/v1/temple/core-data')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.data) {
-          setTempleData(data.data);
-        }
+  const fetchCoreAndSections = useCallback(() => {
+    api
+      .get('/temple/core-data')
+      .then((res) => {
+        if (res.data?.success && res.data?.data) setTempleData(res.data.data);
       })
       .catch(console.error);
 
-    const fetchSections = () => {
-      fetch('http://localhost:5000/api/v1/ticket-categories')
-        .then(res => res.json())
-        .then(data => {
-          if (data.success && data.data) {
-            const sections = Array.from(new Set(data.data.map((t:any) => t.sectionName)));
-            setDynamicSections(sections as string[]);
-          }
-        })
-        .catch(console.error);
-    };
+    api
+      .get('/ticket-categories')
+      .then((res) => {
+        if (res.data?.success && res.data?.data) {
+          const sections = Array.from(new Set(res.data.data.map((t: any) => t.sectionName)));
+          setDynamicSections(sections as string[]);
+        }
+      })
+      .catch(console.error);
+  }, []);
 
-    fetchSections();
-
-    const handleFocus = () => fetchSections();
-    window.addEventListener('focus', handleFocus);
-      
+  useEffect(() => {
+    fetchCoreAndSections();
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
-      window.removeEventListener('focus', handleFocus);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [location.pathname]);
+  }, [fetchCoreAndSections]);
+
+  // Keep dynamic sections & temple branding live via Socket.IO + Refresh button
+  useRealtimeSync(fetchCoreAndSections, ['pricing', 'temple']);
 
   const counterNav = useMemo(() => {
-    const baseNav = [
-      { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, perm: 'Dashboard' }
+    return [
+      { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, perm: 'Dashboard' },
+      { name: 'Counter POS', path: '/entry', icon: Ticket, perm: 'Tickets' },
+      { name: 'Offline Cash Desk', path: '/offline-cash', icon: Banknote, perm: 'Tickets' },
+      { name: 'Poojas & Sevas', path: '/pooja', icon: Calendar, perm: 'Poojas' },
+      { name: 'Hall Bookings', path: '/function-bookings', icon: Building2, perm: 'Tickets' },
+      { name: 'Donations', path: '/donations', icon: Heart, perm: 'Donations' },
+      { name: 'QR Scanner', path: '/scanner', icon: Smartphone, perm: 'Tickets' },
+      { name: 'Shift & Cash', path: '/shift', icon: Wallet, perm: 'Tickets' },
+      { name: 'Printer & Tickets', path: '/settings/printer', icon: Printer, perm: 'Tickets' },
     ];
-
-    dynamicSections.forEach(section => {
-      if (section === 'Entry Tickets') {
-        baseNav.push({ name: 'Entry Tickets', path: '/entry', icon: Ticket, perm: 'Tickets' });
-      } else if (section === 'Darshan') {
-        baseNav.push({ name: 'Darshan', path: '/darshan', icon: Calendar, perm: 'Poojas' });
-      } else if (section === 'Laddu Sales') {
-        baseNav.push({ name: 'Laddu Sales', path: '/laddu', icon: Utensils, perm: 'Laddus' });
-      } else {
-        baseNav.push({ name: section, path: `/pos/${encodeURIComponent(section)}`, icon: Ticket, perm: 'Tickets' });
-      }
-    });
-
-    baseNav.push({ name: 'Poojas', path: '/pooja', icon: Calendar, perm: 'Poojas' });
-    baseNav.push({ name: 'Donations', path: '/donations', icon: Heart, perm: 'Donations' });
-    baseNav.push({ name: 'Shift & Cash', path: '/shift', icon: Wallet, perm: 'Tickets' });
-    baseNav.push({ name: 'QR Scanner', path: '/scanner', icon: Smartphone, perm: 'Tickets' });
-    baseNav.push({ name: 'Online Bookings', path: '/online-bookings', icon: Wifi, perm: 'Tickets' });
-    return baseNav;
-  }, [dynamicSections]);
+  }, []);
 
   const accountantNav = [
     { name: 'Financial Dashboard', path: '/dashboard', icon: LayoutDashboard, perm: 'Dashboard' },
+    { name: 'Refunds & Ledger', path: '/refunds', icon: RotateCcw, perm: 'Reports' },
+    { name: 'Function Bookings', path: '/function-bookings', icon: Building2, perm: 'Dashboard' },
+    { name: 'Offline Cash Desk', path: '/offline-cash', icon: Banknote, perm: 'Reports' },
+    { name: 'Staff Attendance', path: '/attendance', icon: Clock, perm: 'Dashboard' },
     { name: 'Ledgers & Expenses', path: '/expenses', icon: Wallet, perm: 'Reports' },
     { name: 'Transactions', path: '/transactions', icon: History, perm: 'Reports' },
     { name: 'Reports', path: '/reports', icon: BarChart3, perm: 'Reports' },
     { name: 'Shift Audits', path: '/reports/closing', icon: FileSpreadsheet, perm: 'Reports' },
+    { name: 'Ticket Design & Printer', path: '/settings/printer', icon: Printer, perm: 'Settings' },
     { name: 'Inventory', path: '/inventory', icon: Package, perm: 'Inventory' },
     { name: 'Financial Settings', path: '/accountant-settings', icon: Banknote, perm: 'Settings' },
   ];
 
   const adminNav = [
     { name: 'Admin Console', path: '/dashboard', icon: LayoutDashboard, perm: 'Dashboard' },
+    { name: 'Refunds & Ledger', path: '/refunds', icon: RotateCcw, perm: 'Reports' },
+    { name: 'Function Bookings', path: '/function-bookings', icon: Building2, perm: 'Dashboard' },
+    { name: 'Offline Cash Desk', path: '/offline-cash', icon: Banknote, perm: 'Reports' },
     { name: 'Ledgers & Expenses', path: '/expenses', icon: Wallet, perm: 'Reports' },
     { name: 'Transactions', path: '/transactions', icon: History, perm: 'Reports' },
     { name: 'Reports', path: '/reports', icon: BarChart3, perm: 'Reports' },
     { name: 'Pricing & Tickets', path: '/pricing', icon: Ticket, perm: 'Settings' },
+    { name: 'Ticket Design & Printer', path: '/settings/printer', icon: Printer, perm: 'Settings' },
     { name: 'Master Data', path: '/masters', icon: Database, perm: 'Settings' },
     { name: 'Staff Management', path: '/staff', icon: Users, perm: 'Settings' },
     { name: 'Advanced Settings', path: '/admin-settings', icon: Settings2, perm: 'Settings' },
   ];
 
   const getNavItems = () => {
-    switch(user?.role) {
-      case 'Admin': return adminNav;
-      case 'Accountant': return accountantNav;
+    switch (user?.role) {
+      case 'Admin':
+        return adminNav;
+      case 'Accountant':
+        return accountantNav;
       case 'Counter':
-      default: return counterNav;
+      default:
+        return counterNav;
     }
   };
 
@@ -194,161 +236,302 @@ export default function MainLayout() {
     let aclRole = 'Counter Staff';
     if (user?.role === 'Admin') aclRole = 'Temple Admin';
     if (user?.role === 'Accountant') aclRole = 'Accountant';
-    
-    return getNavItems().filter(item => hasPermission(aclRole, item.perm));
+    return getNavItems().filter((item) => hasPermission(aclRole, item.perm));
   }, [user, hasPermission, counterNav]);
 
-  return (
-    <div className="flex h-screen bg-gray-50 dark:bg-gray-950 overflow-hidden text-gray-800 dark:text-gray-100">
-      {/* Sidebar */}
-      <aside className="w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col shadow-sm">
-        <div className="h-20 flex flex-col items-center justify-center border-b border-gray-100 bg-orange-600 px-4 py-2">
-          <div className="flex items-center space-x-3">
-            {templeData?.profileImage ? (
-              <img src={templeData.profileImage} alt="Temple" className="w-10 h-10 rounded-full border-2 border-white shadow-sm object-cover bg-white" />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-orange-700 border-2 border-white flex items-center justify-center text-white font-bold shadow-sm">T</div>
-            )}
-            <div className="flex flex-col">
-              <h1 className="text-sm font-bold text-white tracking-wide truncate max-w-[140px] leading-tight">
-                {templeData?.name || 'TMS Counter'}
-              </h1>
-              <span className="text-[10px] text-orange-200 font-medium">Management Panel</span>
-            </div>
+  const roleSectionTitle =
+    user?.role === 'Admin'
+      ? 'Temple Admin'
+      : user?.role === 'Accountant'
+      ? 'Accounting'
+      : 'Counter POS';
+
+  const currentNavItem = useMemo(() => {
+    const matched = navItems.find((item) =>
+      item.path === '/dashboard'
+        ? location.pathname === '/dashboard'
+        : location.pathname.startsWith(item.path)
+    );
+    if (matched) return matched.name;
+    if (location.pathname.startsWith('/sync')) return 'Sync Queue';
+    return roleSectionTitle;
+  }, [navItems, location.pathname, roleSectionTitle]);
+
+  const sidebarContent = (collapsed: boolean, mobile: boolean) => (
+    <div className="flex flex-col h-full">
+      {/* Compact Brand Header aligned to Header h-13 */}
+      <div className={`h-13 flex items-center ${collapsed && !mobile ? 'justify-center px-2' : 'justify-between px-3'} border-b border-[#C69A45]/25 shrink-0 bg-[#49332C]/35`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-8 px-1.5 rounded-lg bg-[#FAF7EF] border border-[#C69A45]/60 flex items-center justify-center shrink-0 shadow-xs">
+            <img src="/tirtha-logo.png" alt="TIRTHA" className="h-5.5 w-auto object-contain" />
           </div>
-        </div>
-        
-        <div className="flex-1 overflow-y-auto py-4">
-          <nav className="space-y-1 px-3">
-            {hasOpenShift === false && user?.role === 'Counter' ? (
-              <div className="px-4 py-3 text-sm font-medium text-orange-600 bg-orange-50 rounded-lg">
-                <Wallet className="inline-block mr-2 w-5 h-5" />
-                Please start a shift
+          {(!collapsed || mobile) && (
+            <div className="min-w-0">
+              <div className="text-xs font-bold tracking-[0.14em] text-[#FAF7EF] leading-tight">TIRTHA</div>
+              <div className="text-[10px] font-medium text-[#C69A45] truncate max-w-[125px] leading-tight">
+                {templeData?.name || 'Temple System'}
               </div>
-            ) : (
-              navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = location.pathname.startsWith(item.path) && item.path !== '/dashboard' || (item.path === '/dashboard' && location.pathname === '/dashboard');
-                return (
-                  <Link
-                    key={item.name}
-                    to={item.path}
-                    className={`flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors ${
-                      isActive 
-                        ? 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400' 
-                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Icon className={`mr-3 h-5 w-5 ${isActive ? 'text-orange-600' : 'text-gray-400'}`} />
-                    {item.name}
-                  </Link>
-                );
-              })
-            )}
-          </nav>
+            </div>
+          )}
         </div>
 
-        <div className="p-4 border-t border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900">
-          <button 
-            onClick={handleLogout}
-            className="flex items-center w-full px-4 py-2 text-sm font-medium text-red-600 dark:text-red-400 bg-white dark:bg-gray-800 border border-red-100 dark:border-red-900/50 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shadow-sm"
+        {mobile ? (
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            className="p-1.5 rounded-lg text-[#FAF7EF]/80 hover:bg-[#FFFFFF]/10 hover:text-[#FFFFFF]"
+            aria-label="Close sidebar"
           >
-            <LogOut className="mr-3 h-5 w-5 text-red-500" />
-            End Session
+            <X className="w-4 h-4" />
+          </button>
+        ) : (
+          !collapsed && (
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              className="hidden lg:flex p-1.5 rounded-lg text-[#C69A45] hover:bg-[#FFFFFF]/10 hover:text-[#FAF7EF] transition-colors cursor-pointer"
+              title="Collapse sidebar"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )
+        )}
+      </div>
+
+      {/* Expand button when collapsed on desktop */}
+      {collapsed && !mobile && (
+        <div className="hidden lg:flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={toggleDesktopSidebar}
+            className="p-1.5 rounded-lg text-[#C69A45] hover:bg-[#FFFFFF]/10 hover:text-[#FAF7EF] transition-colors cursor-pointer"
+            title="Expand sidebar"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
           </button>
         </div>
+      )}
+
+      {/* Navigation Links */}
+      <div className="flex-1 overflow-y-auto py-3 px-2">
+        {(!collapsed || mobile) && (
+          <div className="px-2.5 mb-2 text-[10px] font-bold uppercase tracking-[0.15em] text-[#C69A45]/90">
+            {roleSectionTitle}
+          </div>
+        )}
+        <nav className="space-y-1">
+          {hasOpenShift === false && user?.role === 'Counter' ? (
+            <div className="px-3 py-2 text-xs font-medium text-[#49332C] bg-[#FAF7EF] border border-[#C69A45] rounded-lg shadow-xs">
+              <Wallet className="inline-block mr-1.5 w-4 h-4 text-[#652D27]" />
+              {(!collapsed || mobile) && 'Please start shift'}
+            </div>
+          ) : (
+            navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                (location.pathname.startsWith(item.path) && item.path !== '/dashboard') ||
+                (item.path === '/dashboard' && location.pathname === '/dashboard');
+
+              return (
+                <Link
+                  key={item.name}
+                  to={item.path}
+                  title={collapsed && !mobile ? item.name : undefined}
+                  className={`flex items-center ${
+                    collapsed && !mobile ? 'justify-center px-2 py-2' : 'px-3 py-2'
+                  } text-[13px] rounded-lg transition-all border-l-[3px] ${
+                    isActive
+                      ? 'bg-[#FAF7EF] text-[#652D27] font-bold border-[#C69A45] shadow-sm'
+                      : 'text-[#FAF7EF]/85 hover:bg-[#FFFFFF]/10 hover:text-[#FFFFFF] border-transparent font-medium'
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 shrink-0 ${collapsed && !mobile ? '' : 'mr-2.5'} ${isActive ? 'text-[#652D27]' : 'text-[#C69A45]'}`} />
+                  {(!collapsed || mobile) && <span className="truncate">{item.name}</span>}
+                </Link>
+              );
+            })
+          )}
+        </nav>
+      </div>
+
+      {/* Bottom End Session */}
+      <div className="p-2.5 border-t border-[#C69A45]/25 bg-[#49332C]/45">
+        <button
+          onClick={handleLogout}
+          title={collapsed && !mobile ? 'End Session' : undefined}
+          className={`flex items-center justify-center w-full ${
+            collapsed && !mobile ? 'px-2 py-2' : 'px-3 py-2'
+          } text-xs font-semibold text-[#FAF7EF] bg-[#FFFFFF]/10 hover:bg-[#C69A45] hover:text-[#49332C] border border-[#C69A45]/40 rounded-lg transition-all cursor-pointer`}
+        >
+          <LogOut className={`h-4 w-4 shrink-0 ${collapsed && !mobile ? '' : 'mr-2'}`} />
+          {(!collapsed || mobile) && 'End Session'}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-screen bg-[#FAF7EF] dark:bg-[#2B1815] overflow-hidden text-[#49332C] dark:text-[#FAF7EF]">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`hidden lg:flex flex-col bg-[#652D27] text-[#FAF7EF] border-r border-[#C69A45]/30 shadow-lg shrink-0 transition-all duration-200 ${
+          isSidebarCollapsed ? 'w-16' : 'w-56'
+        }`}
+      >
+        {sidebarContent(isSidebarCollapsed, false)}
       </aside>
 
+      {/* Mobile / Tablet Slide-Over Drawer Sidebar */}
+      {isMobileSidebarOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-[#2B1815]/60 backdrop-blur-xs"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+          <aside className="relative z-10 w-60 max-w-[80vw] bg-[#652D27] text-[#FAF7EF] border-r border-[#C69A45]/30 shadow-2xl h-full animate-in slide-in-from-left duration-200">
+            {sidebarContent(false, true)}
+          </aside>
+        </div>
+      )}
+
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-screen overflow-hidden">
-        {/* Header */}
-        <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-6 shadow-sm z-10">
-          <div className="flex items-center space-x-6 text-sm font-medium text-gray-600 dark:text-gray-300">
-            {user?.role === 'Counter' && (
-              <>
-                <span className="flex items-center"><span className="w-2 h-2 rounded-full bg-blue-500 mr-2"></span>{shift} Shift</span>
-                <span className="flex items-center"><span className="w-2 h-2 rounded-full bg-purple-500 mr-2"></span>{counterNumber}</span>
-              </>
-            )}
-            {user?.role !== 'Counter' && (
-              <span className="flex items-center font-bold text-orange-600 dark:text-orange-400">
-                <span className="w-2 h-2 rounded-full bg-orange-500 mr-2"></span>
-                {user?.role} Mode
-              </span>
-            )}
+      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
+        {/* Compact Unified Header */}
+        <header className="h-13 bg-[#FFFFFF] dark:bg-[#361E1A] border-b border-[#EDE2CF] dark:border-[#C69A45]/25 flex items-center justify-between px-3 sm:px-5 shadow-xs shrink-0 z-10 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Mobile Drawer Trigger */}
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="lg:hidden p-1.5 rounded-lg bg-[#FAF7EF] border border-[#EDE2CF] text-[#652D27] hover:border-[#C69A45]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <h1 className="text-sm sm:text-base font-bold text-[#49332C] dark:text-[#FAF7EF] tracking-tight truncate">
+              {currentNavItem}
+            </h1>
+
+            <div className="hidden md:flex items-center gap-1.5">
+              {user?.role === 'Counter' ? (
+                <>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAF7EF] text-[#652D27] border border-[#EDE2CF]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#C69A45]" />
+                    {shift}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAF7EF] text-[#49332C] border border-[#EDE2CF]">
+                    {counterNumber}
+                  </span>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FAF7EF] text-[#652D27] border border-[#EDE2CF]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#C69A45]" />
+                  {user?.role} Mode
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center space-x-5">
-            {/* Status Indicators */}
-            <div className="flex space-x-4 border-r border-gray-200 pr-5">
-              
-              <Link to="/sync" className="flex items-center group relative cursor-pointer hover:bg-gray-50 p-1 rounded">
-                <div className="relative">
-                  <RefreshCw className={`h-5 w-5 ${queue.length > 0 ? 'text-orange-500' : 'text-gray-400'}`} />
-                  {queue.length > 0 && (
-                    <span className="absolute -top-2 -right-2 h-4 w-4 bg-orange-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                      {queue.length}
-                    </span>
-                  )}
-                </div>
-                <span className="absolute top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">Sync Queue</span>
+          <div className="flex items-center gap-2">
+            {/* Global Refresh Button */}
+            <button
+              type="button"
+              onClick={handleGlobalRefresh}
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#652D27] text-[#FAF7EF] hover:bg-[#49332C] border border-[#C69A45]/40 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              title="Refresh active screen and live math"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 text-[#C69A45] ${isManualRefreshing || isGlobalSyncing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+
+            {/* Live Status Strip */}
+            <div className="flex items-center gap-2 bg-[#FAF7EF] dark:bg-[#2B1815] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-lg px-2.5 py-1">
+              <div
+                className="flex items-center gap-1 text-[11px] font-bold text-[#652D27] dark:text-[#C69A45]"
+                title={socketConnected ? 'Real-time Socket Connected' : 'Socket Connecting...'}
+              >
+                <Radio className={`h-3.5 w-3.5 ${socketConnected ? 'text-[#C69A45] animate-pulse' : 'text-[#49332C]/40'}`} />
+                <span className="hidden xl:inline">{socketConnected ? 'Live' : 'Sync'}</span>
+              </div>
+
+              <span className="h-3.5 w-px bg-[#EDE2CF]" />
+
+              <Link to="/sync" className="relative p-0.5 rounded hover:bg-[#EDE2CF]/50" title="Sync Queue">
+                <Database className={`h-3.5 w-3.5 ${queue.length > 0 ? 'text-[#652D27]' : 'text-[#49332C]/65'}`} />
+                {queue.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 h-3.5 w-3.5 bg-[#652D27] text-[#FAF7EF] text-[9px] font-bold rounded-full flex items-center justify-center">
+                    {queue.length}
+                  </span>
+                )}
               </Link>
 
-              <div className="flex items-center group relative cursor-help">
-                <Printer className={`h-5 w-5 ${defaultPrinter ? 'text-green-500' : 'text-gray-400'}`} />
-                <span className="absolute top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
-                  {defaultPrinter ? `Printer: ${defaultPrinter}` : 'No Printer Configured'}
-                </span>
+              <span className="hidden sm:inline-block h-3.5 w-px bg-[#EDE2CF]" />
+
+              <div className="hidden sm:flex items-center" title={defaultPrinter ? `Printer: ${defaultPrinter}` : 'No Printer Configured'}>
+                <Printer className={`h-3.5 w-3.5 ${defaultPrinter ? 'text-[#652D27]' : 'text-[#49332C]/60'}`} />
               </div>
-              <div className="flex items-center group relative cursor-help">
-                {isOnline ? (
-                  <Wifi className="h-5 w-5 text-green-500" />
-                ) : (
-                  <WifiOff className="h-5 w-5 text-red-500 animate-pulse" />
-                )}
-                <span className="absolute top-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                  {isOnline ? 'Online (Synced)' : 'Offline Mode'}
-                </span>
+
+              <span className="h-3.5 w-px bg-[#EDE2CF]" />
+
+              <div title={isOnline ? 'Online' : 'Offline'}>
+                {isOnline ? <Wifi className="h-3.5 w-3.5 text-[#C69A45]" /> : <WifiOff className="h-3.5 w-3.5 text-[#652D27] animate-pulse" />}
               </div>
             </div>
 
             {/* Notification Bell */}
             <div className="relative">
-              <button 
+              <button
                 onClick={() => setShowNotifications(!showNotifications)}
-                className="relative p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-full transition-colors"
+                className="h-8 w-8 flex items-center justify-center text-[#49332C] dark:text-[#FAF7EF] bg-[#FAF7EF] dark:bg-[#2B1815] border border-[#EDE2CF] dark:border-[#C69A45]/30 hover:border-[#C69A45] rounded-lg transition-colors cursor-pointer"
+                title="Notifications"
               >
-                <Bell className="h-5 w-5" />
+                <Bell className="h-3.5 w-3.5" />
               </button>
-              
+
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 z-50 overflow-hidden animate-in fade-in zoom-in-95">
-                  <div className="px-4 py-3 bg-gray-50 dark:bg-gray-900/50 border-b border-gray-100 dark:border-gray-700 font-bold text-gray-800 dark:text-gray-200">
+                <div className="absolute right-0 mt-2 w-72 bg-[#FFFFFF] dark:bg-[#361E1A] rounded-xl shadow-xl border border-[#EDE2CF] dark:border-[#C69A45]/30 z-50 overflow-hidden animate-in fade-in zoom-in-95">
+                  <div className="px-3.5 py-2.5 bg-[#FAF7EF] dark:bg-[#2B1815] border-b border-[#EDE2CF] font-bold text-xs text-[#652D27] dark:text-[#FAF7EF]">
                     Notifications
                   </div>
-                  <div className="p-8 text-center text-gray-500 dark:text-gray-400">
-                    <Bell className="h-8 w-8 mx-auto mb-3 opacity-20" />
-                    <p className="text-sm font-medium">No new notifications</p>
+                  <div className="p-6 text-center text-[#49332C]/70 dark:text-[#FAF7EF]/70">
+                    <Bell className="h-6 w-6 mx-auto mb-2 opacity-30 text-[#C69A45]" />
+                    <p className="text-xs font-medium">No new notifications</p>
                   </div>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center pl-2">
-              <div className="h-8 w-8 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 flex items-center justify-center font-bold text-sm shadow-inner">
+            {/* User Profile Chip */}
+            <div className="flex items-center gap-2 bg-[#FAF7EF] dark:bg-[#2B1815] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-lg pl-1 pr-2.5 py-1">
+              <div className="h-6 w-6 rounded-md bg-[#652D27] text-[#FAF7EF] border border-[#C69A45]/50 flex items-center justify-center font-bold text-[11px]">
                 {user?.name.charAt(0)}
               </div>
-              <span className="ml-3 text-sm font-medium text-gray-700 dark:text-gray-200">{user?.name}</span>
+              <div className="hidden md:block leading-tight">
+                <div className="text-[11px] font-bold text-[#49332C] dark:text-[#FAF7EF]">{user?.name}</div>
+                <div className="text-[9px] font-semibold text-[#C69A45] uppercase tracking-wider">{user?.role}</div>
+              </div>
             </div>
           </div>
         </header>
 
-        {/* Main Scrolling Area */}
-        <main className="flex-1 overflow-x-hidden overflow-y-auto bg-gray-50 dark:bg-gray-950 p-6 sm:p-8">
-          <div className="max-w-7xl mx-auto">
-            <Outlet />
-          </div>
-        </main>
+        {/* Compact Responsive Workspace Area */}
+        {location.pathname.startsWith('/entry') ||
+        location.pathname.startsWith('/pos') ||
+        location.pathname.startsWith('/darshan') ||
+        location.pathname.startsWith('/laddu') ? (
+          <main className="flex-1 overflow-hidden bg-[#FAF7EF] dark:bg-[#2B1815] p-2 sm:p-2.5 flex flex-col min-w-0 min-h-0">
+            <div className="w-full flex-1 flex flex-col min-h-0 min-w-0">
+              <Outlet />
+            </div>
+          </main>
+        ) : (
+          <main className="flex-1 overflow-x-hidden overflow-y-auto bg-[#FAF7EF] dark:bg-[#2B1815] p-3 sm:p-4 lg:p-5">
+            <div className="max-w-7xl mx-auto">
+              <Outlet />
+            </div>
+          </main>
+        )}
       </div>
     </div>
   );

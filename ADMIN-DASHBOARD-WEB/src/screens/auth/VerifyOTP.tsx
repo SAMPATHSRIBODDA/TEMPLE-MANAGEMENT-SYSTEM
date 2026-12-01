@@ -49,7 +49,7 @@ export const VerifyOTP = () => {
           <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Verify your email</h3>
           <ShieldCheck className="text-success h-5 w-5" />
         </div>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">We've sent a 6-digit code to admin@templeos.com</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">We've sent a 6-digit code to admin@tirtha.in</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">

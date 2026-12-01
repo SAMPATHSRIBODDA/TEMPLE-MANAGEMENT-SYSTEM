@@ -1,241 +1,268 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  IndianRupee, Users, Ticket, Calendar, Utensils, Heart, 
-  Clock, AlertCircle, Printer, Wifi, WifiOff, Activity, Bell, RefreshCw
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  IndianRupee,
+  Users,
+  Ticket,
+  Clock,
+  AlertCircle,
+  Printer,
+  Wifi,
+  WifiOff,
+  Activity,
+  Bell,
+  RefreshCw,
+  Heart,
+  Download,
 } from 'lucide-react';
 import { useDashboardStore } from '../../store/dashboardStore';
-import { 
-  LineChart, Line, AreaChart, Area, BarChart, Bar, PieChart, Pie, 
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Legend 
+import { triggerGlobalRefresh } from '../../hooks/useRealtimeSync';
+import { exportToCSV } from '../../utils/exportUtils';
+import FinancialBreakdownSection from '../../components/dashboard/FinancialBreakdownSection';
+import api from '../../services/api';
+import {
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+  Legend,
 } from 'recharts';
-
-// --- Mock Data for Charts ---
-const revenueData = [
-  { time: '06:00', amount: 15000 },
-  { time: '09:00', amount: 45000 },
-  { time: '12:00', amount: 80000 },
-  { time: '15:00', amount: 120000 },
-  { time: '18:00', amount: 195000 },
-  { time: '21:00', amount: 245000 },
-];
-
-const ticketData = [
-  { name: 'Mon', Entry: 4000, Darshan: 2400 },
-  { name: 'Tue', Entry: 3000, Darshan: 1398 },
-  { name: 'Wed', Entry: 2000, Darshan: 9800 },
-  { name: 'Thu', Entry: 2780, Darshan: 3908 },
-  { name: 'Fri', Entry: 1890, Darshan: 4800 },
-  { name: 'Sat', Entry: 2390, Darshan: 3800 },
-  { name: 'Sun', Entry: 3490, Darshan: 4300 },
-];
-
-const ladduData = [
-  { name: 'Sold', value: 8500 },
-  { name: 'In Stock', value: 3500 },
-];
-const ladduColors = ['#f97316', '#fed7aa'];
 
 export default function AdminDashboard() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const { stats, isLoading, initializeRealtime, cleanupRealtime } = useDashboardStore();
+  const [lowStockItems, setLowStockItems] = useState<any[]>([]);
+  const { stats, isLoading, lastUpdated, fetchStats, initializeRealtime, cleanupRealtime } = useDashboardStore();
+
+  const fetchAlerts = useCallback(async () => {
+    try {
+      const res = await api.get('/inventory', { params: { limit: 100 } });
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const low = res.data.data.filter(
+          (item: any) => (item.stock ?? item.quantity ?? 0) <= (item.minStock ?? item.minThreshold ?? 10)
+        );
+        setLowStockItems(low);
+      }
+    } catch {
+      setLowStockItems([]);
+    }
+  }, []);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    
-    // Connect to backend and start real-time socket
+
     initializeRealtime();
-    
+    fetchAlerts();
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       cleanupRealtime();
     };
-  }, []);
+  }, [fetchAlerts]);
 
   const topCards = [
-    { 
-      label: "Today's Revenue", 
-      value: isLoading ? '...' : `₹${stats.todaysRevenue.toLocaleString('en-IN')}`, 
-      icon: IndianRupee, color: "text-emerald-600", bg: "bg-emerald-100" 
-    },
-    { 
-      label: "Today's Visitors", 
-      value: isLoading ? '...' : stats.todaysVisitors.toLocaleString('en-IN'), 
-      icon: Users, color: "text-blue-600", bg: "bg-blue-100" 
-    },
-    ...(stats.dynamicSectionsData ? Object.keys(stats.dynamicSectionsData).map(sec => ({
-      label: sec,
-      value: isLoading ? '...' : stats.dynamicSectionsData![sec].count.toLocaleString('en-IN'),
-      icon: Ticket,
-      color: "text-purple-600", bg: "bg-purple-100"
-    })) : []),
-    { label: "Donations", value: "₹45,500", icon: Heart, color: "text-pink-600", bg: "bg-pink-100" },
-    { 
-      label: "Pending Poojas", 
-      value: isLoading ? '...' : String(stats.pendingPoojas), 
-      icon: Clock, color: "text-yellow-600", bg: "bg-yellow-100" 
-    },
-    { label: "Inventory Alerts", value: "2 Low", icon: AlertCircle, color: "text-red-600", bg: "bg-red-100" },
-    { label: "Staff Online", value: "14 Active", icon: Users, color: "text-cyan-600", bg: "bg-cyan-100" },
-    { label: "Printer Status", value: "All Ready", icon: Printer, color: "text-green-600", bg: "bg-green-100" },
-    { label: "Internet", value: isOnline ? "Online" : "Offline", icon: isOnline ? Wifi : WifiOff, color: isOnline ? "text-green-600" : "text-red-600", bg: isOnline ? "bg-green-100" : "bg-red-100" },
+    { label: "Today's Revenue", value: isLoading ? '...' : `₹${(stats.todaysRevenue || 0).toLocaleString('en-IN')}`, icon: IndianRupee },
+    { label: "Today's Visitors", value: isLoading ? '...' : (stats.todaysVisitors || 0).toLocaleString('en-IN'), icon: Users },
+    ...(stats.dynamicSectionsData
+      ? Object.keys(stats.dynamicSectionsData).map((sec) => ({
+          label: sec,
+          value: isLoading ? '...' : stats.dynamicSectionsData![sec].count.toLocaleString('en-IN'),
+          icon: Ticket,
+        }))
+      : []),
+    { label: 'Donations', value: isLoading ? '...' : `₹${(stats.donationRevenue || 0).toLocaleString('en-IN')}`, icon: Heart },
+    { label: 'Pending Poojas', value: isLoading ? '...' : String(stats.pendingPoojas || 0), icon: Clock },
+    { label: 'Cash Today', value: isLoading ? '...' : `₹${(stats.cashCollection || 0).toLocaleString('en-IN')}`, icon: IndianRupee },
+    { label: 'Online Today', value: isLoading ? '...' : `₹${(stats.onlineCollection || 0).toLocaleString('en-IN')}`, icon: IndianRupee },
+    { label: 'Laddus Sold', value: isLoading ? '...' : (stats.laddusSold || 0).toLocaleString('en-IN'), icon: Users },
+    { label: 'Printer', value: 'Ready', icon: Printer },
+    { label: 'Network', value: isOnline ? 'Online' : 'Offline', icon: isOnline ? Wifi : WifiOff },
   ];
 
+  const revenueData = stats.hourlyData || [];
+  const moduleRevenueData = (stats.moduleRevenueData || []).filter((m) => m.value > 0);
+  const weeklyData = (stats.weeklyRevenue || []).map((w) => ({
+    name: w._id,
+    Revenue: w.amount,
+  }));
+
+  const handleExport = () => {
+    exportToCSV(`tirtha-admin-summary-${new Date().toISOString().slice(0, 10)}`, [
+      {
+        TodaysRevenue: stats.todaysRevenue,
+        TodaysVisitors: stats.todaysVisitors,
+        LaddusSold: stats.laddusSold,
+        DonationRevenue: stats.donationRevenue,
+        CashCollection: stats.cashCollection,
+        OnlineCollection: stats.onlineCollection,
+        MonthlyRevenue: stats.monthlyRevenue,
+      },
+    ]);
+  };
+
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 pb-6 space-y-4">
+      <div className="rounded-xl bg-[#652D27] text-[#FAF7EF] border border-[#C69A45]/40 p-4 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Temple Admin Console</h2>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">System overview and real-time statistics.</p>
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#C69A45]">
+            <Activity className="h-3 w-3" /> Live Socket Telemetry {lastUpdated ? `• Synced ${lastUpdated.toLocaleTimeString()}` : ''}
+          </span>
+          <h2 className="text-lg font-bold text-[#FAF7EF] mt-0.5">Temple Admin Console</h2>
+          <p className="text-[#FAF7EF]/80 text-xs">Real-time database metrics, ticket counts, and module performance.</p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-           <button className="w-full sm:w-auto px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition shadow-sm">
-             Export Daily Report
-           </button>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              fetchStats();
+              fetchAlerts();
+              triggerGlobalRefresh();
+            }}
+            className="px-3 py-1.5 bg-[#FFFFFF]/10 text-[#FAF7EF] hover:bg-[#FFFFFF]/20 border border-[#C69A45]/40 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 text-[#C69A45] ${isLoading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+          <button
+            onClick={handleExport}
+            className="px-3.5 py-1.5 bg-[#C69A45] text-[#49332C] hover:bg-[#FAF7EF] rounded-lg text-xs font-bold transition shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" /> Export Report
+          </button>
         </div>
       </div>
 
-      {/* 11 Summary Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6 gap-4 mb-8">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
         {topCards.map((card, idx) => {
           const Icon = card.icon;
           return (
-            <div key={idx} className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col items-start hover:shadow-md transition-shadow">
-              <div className={`p-2 rounded-lg ${card.bg} dark:bg-opacity-20 mb-3`}>
-                <Icon className={`h-5 w-5 ${card.color}`} />
+            <div key={idx} className="bg-[#FFFFFF] rounded-xl p-3 border border-[#EDE2CF] border-t-2 border-t-[#C69A45] shadow-xs flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-[#FAF7EF] border border-[#EDE2CF] shrink-0">
+                <Icon className="h-4 w-4 text-[#652D27]" />
               </div>
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide truncate w-full">{card.label}</p>
-              <h3 className="text-lg font-black text-gray-900 dark:text-white mt-1">{card.value}</h3>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold text-[#49332C]/70 uppercase tracking-wide truncate">{card.label}</p>
+                <h3 className="text-base font-black text-[#49332C] truncate">{card.value}</h3>
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        
-        {/* Revenue Area Chart */}
-        <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
-          <div className="mb-4">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white">Today's Revenue Trend</h3>
-          </div>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={revenueData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} tickFormatter={(val) => `₹${val/1000}k`} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                  formatter={(value: any) => [`₹${value.toLocaleString()}`, 'Revenue']}
-                />
-                <Area type="monotone" dataKey="amount" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
-              </AreaChart>
-            </ResponsiveContainer>
+      {/* Comprehensive Multi-Category Financial Breakdown (Tickets, Poojas, Functions, Expenses) */}
+      <FinancialBreakdownSection variant="admin" />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 bg-[#FFFFFF] rounded-2xl shadow-sm border border-[#EDE2CF] p-5">
+          <h3 className="text-sm font-bold text-[#49332C] mb-3">Today's Revenue Trend (Hourly)</h3>
+          <div className="h-64 w-full">
+            {revenueData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-xs text-[#49332C]/60">
+                No hourly collection records for today yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={revenueData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#652D27" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#652D27" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EDE2CF" />
+                  <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: '#49332C', fontSize: 11 }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#49332C', fontSize: 11 }} tickFormatter={(val) => `₹${val}`} />
+                  <Tooltip formatter={(value: any) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Revenue']} />
+                  <Area type="monotone" dataKey="amount" stroke="#652D27" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRevenue)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
-        {/* Laddu Stock Pie Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
-          <div className="mb-4">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white">Laddu Stock Overview</h3>
-          </div>
-          <div className="h-72 w-full flex flex-col items-center justify-center relative">
-             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={ladduData}
-                  innerRadius={80}
-                  outerRadius={110}
-                  paddingAngle={5}
-                  dataKey="value"
-                  stroke="none"
-                >
-                  {ladduData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={ladduColors[index % ladduColors.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                   contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                   formatter={(value: number) => [value.toLocaleString(), 'Laddus']}
-                />
-                <Legend verticalAlign="bottom" height={36} />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none mt-[-30px]">
-               <span className="text-3xl font-black text-gray-900 dark:text-white">12K</span>
-               <span className="text-xs font-semibold text-gray-500">Total Prepared</span>
-            </div>
+        <div className="bg-[#FFFFFF] rounded-2xl shadow-sm border border-[#EDE2CF] p-5">
+          <h3 className="text-sm font-bold text-[#49332C] mb-3">Module Revenue Split</h3>
+          <div className="h-64 w-full flex flex-col items-center justify-center">
+            {moduleRevenueData.length === 0 ? (
+              <p className="text-xs text-[#49332C]/60">No module revenue recorded today.</p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={moduleRevenueData} innerRadius={55} outerRadius={85} paddingAngle={4} dataKey="value" stroke="none">
+                    {moduleRevenueData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color || '#652D27'} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value: any) => `₹${Number(value).toLocaleString('en-IN')}`} />
+                  <Legend verticalAlign="bottom" height={32} />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Ticket Sales Bar Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
-          <div className="mb-4">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white">Weekly Ticket Sales</h3>
-          </div>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={ticketData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
-                <Tooltip cursor={{fill: 'transparent'}} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                <Legend verticalAlign="top" height={36} />
-                <Bar dataKey="Entry" fill="#6366f1" radius={[4, 4, 0, 0]} barSize={20} />
-                <Bar dataKey="Darshan" fill="#a855f7" radius={[4, 4, 0, 0]} barSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-[#FFFFFF] rounded-2xl shadow-sm border border-[#EDE2CF] p-5">
+          <h3 className="text-sm font-bold text-[#49332C] mb-3">7-Day Revenue History</h3>
+          <div className="h-64 w-full">
+            {weeklyData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-xs text-[#49332C]/60">
+                No transactions recorded in the past 7 days.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeklyData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EDE2CF" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#49332C', fontSize: 11 }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#49332C', fontSize: 11 }} />
+                  <Tooltip formatter={(value: any) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Revenue']} />
+                  <Bar dataKey="Revenue" fill="#652D27" radius={[4, 4, 0, 0]} barSize={24} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
-        {/* Notifications & Recent Activity */}
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 flex flex-col">
-          <div className="mb-4 border-b border-gray-100 dark:border-gray-700 pb-4">
-             <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center">
-               <Bell className="h-5 w-5 mr-2 text-orange-500" /> Notifications & Alerts
-             </h3>
-          </div>
-          <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-             
-             <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/30 rounded-xl flex items-start gap-3">
-                <AlertCircle className="h-5 w-5 text-red-500 mt-0.5" />
+        <div className="bg-[#FFFFFF] rounded-2xl shadow-sm border border-[#EDE2CF] p-5 flex flex-col">
+          <h3 className="text-sm font-bold text-[#49332C] flex items-center gap-2 pb-3 mb-3 border-b border-[#EDE2CF]">
+            <Bell className="h-4 w-4 text-[#C69A45]" /> Live Inventory & Recent Activity
+          </h3>
+          <div className="flex-1 overflow-y-auto space-y-2.5 max-h-64">
+            {lowStockItems.map((item: any) => (
+              <div key={item._id} className="p-3 bg-[#FAF7EF] border border-[#652D27]/30 rounded-xl flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 text-[#652D27] mt-0.5 shrink-0" />
                 <div>
-                  <h4 className="font-bold text-red-900 dark:text-red-400 text-sm">Low Laddu Stock Warning</h4>
-                  <p className="text-sm text-red-700 dark:text-red-300 mt-1">Remaining stock is below 20%. Please notify the kitchen.</p>
-                  <span className="text-xs text-red-500 mt-2 block">10 mins ago</span>
+                  <h4 className="font-bold text-[#652D27] text-xs">Low Stock: {item.name}</h4>
+                  <p className="text-[11px] text-[#49332C]/80">
+                    Current: {item.stock ?? 0} {item.unit || 'units'} (Threshold: {item.minStock ?? 10})
+                  </p>
                 </div>
-             </div>
+              </div>
+            ))}
 
-             <div className="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl flex items-start gap-3">
-                <Activity className="h-5 w-5 text-blue-500 mt-0.5" />
+            {(stats.recentReceipts || []).slice(0, 5).map((r: any) => (
+              <div key={r._id} className="p-3 bg-[#FAF7EF] border border-[#EDE2CF] rounded-xl flex items-center justify-between text-xs">
                 <div>
-                  <h4 className="font-bold text-gray-900 dark:text-gray-100 text-sm">Morning Shift Closed</h4>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Counter 2 and 4 have successfully closed their morning shifts.</p>
-                  <span className="text-xs text-gray-500 mt-2 block">1 hour ago</span>
+                  <span className="font-mono font-bold text-[#652D27]">{r.receiptNumber}</span>
+                  <span className="text-[#49332C]/70 ml-2">{r.paymentMethod}</span>
                 </div>
-             </div>
+                <span className="font-bold text-[#49332C]">₹{(r.totalAmount || 0).toLocaleString('en-IN')}</span>
+              </div>
+            ))}
 
-             <div className="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl flex items-start gap-3">
-                <Activity className="h-5 w-5 text-blue-500 mt-0.5" />
-                <div>
-                  <h4 className="font-bold text-gray-900 dark:text-gray-100 text-sm">New Admin Login</h4>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">System admin accessed the portal from IP 192.168.1.45</p>
-                  <span className="text-xs text-gray-500 mt-2 block">2 hours ago</span>
-                </div>
-             </div>
-
+            {lowStockItems.length === 0 && (stats.recentReceipts || []).length === 0 && (
+              <div className="py-10 text-center text-xs text-[#49332C]/60">No alerts or recent receipts found.</div>
+            )}
           </div>
         </div>
       </div>

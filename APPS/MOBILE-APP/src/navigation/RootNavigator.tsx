@@ -16,16 +16,25 @@ import { PaymentHistoryScreen } from '../screens/profile/PaymentHistoryScreen';
 import { NotificationsScreen } from '../screens/profile/NotificationsScreen';
 import { SettingsScreen } from '../screens/profile/SettingsScreen';
 import { TempleInfoScreen } from '../screens/TempleInfoScreen';
-import { AudioDetailsScreen } from '../screens/spiritual/AudioDetailsScreen';
 import { LanguageScreen } from '../screens/profile/LanguageScreen';
-import { LiveStreamsListScreen } from '../screens/live/LiveStreamsListScreen';
-import { LiveStreamDetailsScreen } from '../screens/live/LiveStreamDetailsScreen';
 import { EPassWalletScreen } from '../screens/tickets/EPassWalletScreen';
 import { TicketDetailsScreen } from '../screens/tickets/TicketDetailsScreen';
 import { ScannerScreen } from '../screens/tickets/ScannerScreen';
+import { SelectTempleScreen } from '../screens/onboarding/SelectTempleScreen';
+import { RefundsScreen } from '../screens/profile/RefundsScreen';
+import { DevoteeSupportScreen } from '../screens/profile/DevoteeSupportScreen';
+import { FestivalsScreen } from '../screens/FestivalsScreen';
+import { AnnouncementsScreen } from '../screens/AnnouncementsScreen';
+import { FunctionBookingScreen } from '../screens/booking/FunctionBookingScreen';
 
 export type RootStackParamList = {
   MainTabs: undefined;
+  SelectTemple: undefined;
+  Refunds: undefined;
+  DevoteeSupport: undefined;
+  Festivals: undefined;
+  Announcements: undefined;
+  FunctionBooking: undefined;
   DarshanBooking: undefined;
   EntryTickets: undefined;
   LadduOrder: undefined;
@@ -37,6 +46,18 @@ export type RootStackParamList = {
     slot: string;
     quantity: number;
     totalPrice: number;
+    type?: string;
+    poojaId?: string;
+    isMonthly?: boolean;
+    startDate?: string;
+    endDate?: string;
+    categoryId?: string;
+    sectionName?: string;
+    maxAllowedPersons?: number;
+    requiresDevoteeGotra?: boolean;
+    requiresDevoteeNakshatra?: boolean;
+    requiresDevoteeRashi?: boolean;
+    requiresFamilyMembers?: boolean;
   };
   SuccessScreen: {
     title: string;
@@ -44,6 +65,9 @@ export type RootStackParamList = {
     slot?: string;
     quantity?: number;
     bookingId: string;
+    isCashPending?: boolean;
+    amount?: number;
+    type?: string;
   };
   BookingDetails: { booking: any };
   FamilyMembers: undefined;
@@ -53,9 +77,6 @@ export type RootStackParamList = {
   Settings: undefined;
   TempleInfo: undefined;
   ScanQR: undefined;
-  AudioDetails: { playlist: any };
-  LiveStreamsList: undefined;
-  LiveStreamDetails: { stream: any };
   Language: undefined;
   EPassWallet: undefined;
   TicketDetails: { ticket: any };
@@ -84,13 +105,17 @@ export const RootNavigator = () => {
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="TempleInfo" component={TempleInfoScreen} />
-      <Stack.Screen name="AudioDetails" component={AudioDetailsScreen} />
-      <Stack.Screen name="LiveStreamsList" component={LiveStreamsListScreen} />
-      <Stack.Screen name="LiveStreamDetails" component={LiveStreamDetailsScreen} />
       <Stack.Screen name="Language" component={LanguageScreen} />
       <Stack.Screen name="EPassWallet" component={EPassWalletScreen} />
       <Stack.Screen name="TicketDetails" component={TicketDetailsScreen} />
+      <Stack.Screen name="SelectTemple" component={SelectTempleScreen} />
       <Stack.Screen name="Scanner" component={ScannerScreen} options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="ScanQR" component={ScannerScreen} options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="Refunds" component={RefundsScreen} />
+      <Stack.Screen name="DevoteeSupport" component={DevoteeSupportScreen} />
+      <Stack.Screen name="Festivals" component={FestivalsScreen} />
+      <Stack.Screen name="Announcements" component={AnnouncementsScreen} />
+      <Stack.Screen name="FunctionBooking" component={FunctionBookingScreen} />
     </Stack.Navigator>
   );
 };

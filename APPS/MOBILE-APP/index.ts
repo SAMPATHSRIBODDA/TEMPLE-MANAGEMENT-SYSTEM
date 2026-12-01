@@ -1,3 +1,31 @@
+// Global safe polyfills for Hermes & React Native environments
+const defaultLocation = {
+  origin: 'https://accounts.google.com',
+  pathname: '/',
+  href: 'https://accounts.google.com',
+  protocol: 'https:',
+  host: 'accounts.google.com',
+  hostname: 'accounts.google.com',
+  port: '',
+  search: '',
+  hash: '',
+};
+
+try {
+  const g: any = typeof globalThis !== 'undefined' ? globalThis : {};
+  if (typeof g.location === 'undefined' || !g.location?.origin) {
+    g.location = defaultLocation;
+  }
+  if (typeof g.window === 'undefined') {
+    g.window = g;
+  }
+  if (!g.window.location || !g.window.location.origin) {
+    g.window.location = defaultLocation;
+  }
+} catch {
+  // Safe ignore
+}
+
 import { registerRootComponent } from 'expo';
 
 import App from './App';

@@ -17,7 +17,7 @@ const features = [
   { icon: Package, title: "Inventory Management", desc: "Track pooja materials, prasadam stock, and temple assets with low-stock alerts and auto-reorder." },
   { icon: BarChart3, title: "Reports & Analytics", desc: "Rich reports on footfall, revenue, donation trends, and operational efficiency with export support." },
   { icon: CreditCard, title: "Subscription Management", desc: "Flexible monthly and annual subscription plans for temples of all sizes with easy upgrades." },
-  { icon: Layers, title: "White Label Solution", desc: "Deploy TempleSphere under your trust's own brand with custom domain, logo, and color scheme." },
+  { icon: Layers, title: "White Label Solution", desc: "Deploy TIRTHA under your trust's own brand with custom domain, logo, and color scheme." },
 ];
 
 const container = {
@@ -31,7 +31,7 @@ const item = {
 
 export function Features() {
   return (
-    <section className="py-24 bg-white">
+    <section className="py-24 bg-[#FAF7EF]">
       <div className="container mx-auto px-4 md:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -40,14 +40,14 @@ export function Features() {
           transition={{ duration: 0.5 }}
           className="text-center mb-16"
         >
-          <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary mb-4">
+          <span className="inline-block px-3.5 py-1 rounded-full text-xs font-semibold bg-[#FFFFFF] text-[#652D27] border border-[#C69A45]/45 mb-4">
             Everything You Need
           </span>
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-[#49332C] mb-4">
             Powerful Features, Built for Temples
           </h2>
-          <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-            From counter operations to analytics, TempleSphere covers every dimension of modern temple management.
+          <p className="text-[#49332C]/80 text-lg max-w-2xl mx-auto">
+            From counter operations to analytics, TIRTHA covers every dimension of modern temple management.
           </p>
         </motion.div>
 
@@ -62,11 +62,11 @@ export function Features() {
             <motion.div
               key={title}
               variants={item}
-              className="group p-6 rounded-2xl border bg-card hover:border-primary/40 hover:shadow-md transition-all duration-300 cursor-default"
+              className="group p-6 rounded-2xl border border-[#EDE2CF] bg-[#FFFFFF] hover:border-[#C69A45] hover:shadow-md transition-all duration-300 cursor-default"
               data-testid={`card-feature-${title.toLowerCase().replace(/ /g, "-")}`}
             >
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary/20 transition-colors">
-                <Icon size={20} className="text-primary" />
+              <div className="w-10 h-10 rounded-xl bg-[#FAF7EF] border border-[#EDE2CF] flex items-center justify-center mb-4 group-hover:bg-[#652D27] group-hover:border-[#652D27] transition-colors">
+                <Icon size={20} className="text-[#652D27] group-hover:text-[#FAF7EF] transition-colors" />
               </div>
               <h3 className="font-semibold mb-2 text-sm">{title}</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">{desc}</p>

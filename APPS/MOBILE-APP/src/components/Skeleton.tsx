@@ -3,8 +3,8 @@ import { Animated, ViewStyle } from 'react-native';
 import { useTheme } from 'react-native-paper';
 
 interface SkeletonProps {
-  width?: number | string;
-  height?: number | string;
+  width?: ViewStyle['width'];
+  height?: ViewStyle['height'];
   borderRadius?: number;
   style?: ViewStyle;
 }

@@ -1,18 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const pujaController = require('../controllers/pujaController');
-const { protect } = require('../middlewares/authMiddleware');
-
-router.use(protect);
+const { protect, optionalProtect } = require('../middlewares/authMiddleware');
 
 router
   .route('/')
-  .get(pujaController.getPujas)
-  .post(pujaController.createPuja);
+  .get(optionalProtect, pujaController.getPujas)
+  .post(protect, pujaController.createPuja);
 
 router
   .route('/:id')
-  .get(pujaController.getPuja)
-  .put(pujaController.updatePuja);
+  .get(optionalProtect, pujaController.getPuja)
+  .put(protect, pujaController.updatePuja)
+  .delete(protect, pujaController.deletePuja);
 
 module.exports = router;

@@ -7,5 +7,6 @@ router.use(protect);
 
 router.post('/validate', ticketController.validateTicket);
 router.post('/mark-used', ticketController.markTicketUsed);
+router.get('/history', ticketController.getTicketsHistory);
 
 module.exports = router;

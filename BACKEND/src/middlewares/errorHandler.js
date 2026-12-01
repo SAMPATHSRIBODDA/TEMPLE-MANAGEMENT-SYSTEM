@@ -17,7 +17,23 @@ const errorHandler = (err, req, res, next) => {
   // Handle Mongoose duplicate key
   if (err.code === 11000) {
     statusCode = 400;
-    message = 'Duplicate field value entered';
+    const field = Object.keys(err.keyPattern || {})[0] || 'record';
+    const val = err.keyValue ? err.keyValue[field] : '';
+    if (field === 'phone') {
+      message = `A user or record with mobile number "${val}" already exists in the system. Please use a different phone number.`;
+    } else if (field === 'email') {
+      message = `A user or record with email "${val}" already exists in the system. Please use a different email.`;
+    } else {
+      message = `A duplicate record with ${field} "${val}" already exists.`;
+    }
+  }
+
+  // Handle Mongoose validation errors
+  if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = Object.values(err.errors || {})
+      .map((e) => e.message)
+      .join(', ') || 'Validation failed. Please verify required fields.';
   }
 
   res.status(statusCode).json({

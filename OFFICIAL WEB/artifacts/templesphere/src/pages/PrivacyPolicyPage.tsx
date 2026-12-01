@@ -24,10 +24,10 @@ export default function PrivacyPolicyPage() {
             </motion.div>
           </div>
         </section>
-        <section className="py-14 bg-white">
+        <section className="py-14 bg-background">
           <div className="container mx-auto px-4 md:px-8 max-w-3xl">
             <Section title="1. Introduction">
-              <p>TempleSphere Technologies Private Limited ("TempleSphere", "we", "our", or "us") is committed to protecting the privacy of our users. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our Temple Management System platform, mobile application, and associated services (collectively, "Services").</p>
+              <p>TIRTHA Technologies Private Limited ("TIRTHA", "we", "our", or "us") is committed to protecting the privacy of our users. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our Temple Management System platform, mobile application, and associated services (collectively, "Services").</p>
               <p>By accessing or using our Services, you agree to this Privacy Policy. If you do not agree, please discontinue use of our Services.</p>
             </Section>
             <Section title="2. Information We Collect">
@@ -47,10 +47,10 @@ export default function PrivacyPolicyPage() {
               <p>We implement industry-standard security measures including AES-256 encryption at rest, TLS 1.3 in transit, role-based access controls, and regular security audits. While no system is 100% secure, we continuously work to protect your data.</p>
             </Section>
             <Section title="6. Data Retention">
-              <p>We retain your data for as long as your account is active or as necessary to provide Services. Financial transaction records are retained for 7 years as required by Indian accounting laws. You may request deletion of your account data by writing to privacy@templesphere.in.</p>
+              <p>We retain your data for as long as your account is active or as necessary to provide Services. Financial transaction records are retained for 7 years as required by Indian accounting laws. You may request deletion of your account data by writing to privacy@tirtha.in.</p>
             </Section>
             <Section title="7. Your Rights">
-              <p>Under applicable Indian privacy law and GDPR where applicable, you have the right to: access your personal data; correct inaccurate data; request deletion; object to processing; and data portability. To exercise these rights, email privacy@templesphere.in.</p>
+              <p>Under applicable Indian privacy law and GDPR where applicable, you have the right to: access your personal data; correct inaccurate data; request deletion; object to processing; and data portability. To exercise these rights, email privacy@tirtha.in.</p>
             </Section>
             <Section title="8. Cookies">
               <p>We use cookies and similar tracking technologies to maintain sessions, analyse usage, and improve the platform. You may control cookies through your browser settings. See our Cookie Policy for full details.</p>
@@ -62,7 +62,7 @@ export default function PrivacyPolicyPage() {
               <p>We may update this Privacy Policy periodically. We will notify you of material changes via email or a prominent notice within the platform. Your continued use after such notice constitutes acceptance of the revised policy.</p>
             </Section>
             <Section title="11. Contact Us">
-              <p>For privacy-related inquiries: privacy@templesphere.in | TempleSphere Technologies Pvt. Ltd., 12th Floor, Prestige Tech Tower, Outer Ring Road, Bellandur, Bengaluru — 560103, Karnataka, India.</p>
+              <p>For privacy-related inquiries: privacy@tirtha.in | TIRTHA Technologies Pvt. Ltd., 12th Floor, Prestige Tech Tower, Outer Ring Road, Bellandur, Bengaluru — 560103, Karnataka, India.</p>
             </Section>
           </div>
         </section>

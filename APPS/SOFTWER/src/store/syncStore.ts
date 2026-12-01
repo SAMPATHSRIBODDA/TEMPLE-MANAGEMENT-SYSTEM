@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import api from '../services/api';
 
 export interface SyncJob {
   id: string;
@@ -38,7 +39,6 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
     set({ isSyncing: true });
 
-    // Mock processing each job with a delay
     for (let i = 0; i < queue.length; i++) {
       const job = queue[i];
       if (job.status === 'PENDING' || job.status === 'FAILED') {
@@ -47,17 +47,31 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         }));
 
         try {
-          // Simulate API call
-          await new Promise(resolve => setTimeout(resolve, 800));
-          
-          // Remove from queue on success
+          const receipts = Array.isArray(job.payload?.receipts)
+            ? job.payload.receipts
+            : [
+                {
+                  receiptNumber: job.payload?.receiptNumber || job.id,
+                  totalAmount: Number(job.payload?.totalAmount ?? job.payload?.total ?? 0),
+                  paymentMethod: job.payload?.paymentMethod || 'Cash',
+                  items: Array.isArray(job.payload?.items) ? job.payload.items : undefined,
+                  description: `${job.type} (${job.timestamp})`,
+                },
+              ];
+          const tickets = Array.isArray(job.payload?.tickets) ? job.payload.tickets : [];
+
+          await api.post('/sync', { tickets, receipts });
+
           set((state) => ({
             queue: state.queue.filter(q => q.id !== job.id)
           }));
         } catch (error: any) {
-          // Mark as failed
           set((state) => ({
-            queue: state.queue.map(q => q.id === job.id ? { ...q, status: 'FAILED', error: error.message } : q)
+            queue: state.queue.map(q =>
+              q.id === job.id
+                ? { ...q, status: 'FAILED', error: error?.response?.data?.message || error.message }
+                : q
+            )
           }));
         }
       }

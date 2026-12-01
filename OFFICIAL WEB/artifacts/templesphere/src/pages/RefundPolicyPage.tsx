@@ -24,10 +24,10 @@ export default function RefundPolicyPage() {
             </motion.div>
           </div>
         </section>
-        <section className="py-14 bg-white">
+        <section className="py-14 bg-background">
           <div className="container mx-auto px-4 md:px-8 max-w-3xl">
             <Section title="1. Overview">
-              <p>This Refund Policy applies to all subscriptions and purchases made for TempleSphere's Temple Management System platform and associated services. We are committed to fair and transparent refund practices.</p>
+              <p>This Refund Policy applies to all subscriptions and purchases made for TIRTHA's Temple Management System platform and associated services. We are committed to fair and transparent refund practices.</p>
             </Section>
             <Section title="2. Subscription Refunds">
               <p><strong>Free Trial Period:</strong> All plans include a 30-day free trial. No payment is charged during the trial, and no refund is applicable.</p>
@@ -36,7 +36,7 @@ export default function RefundPolicyPage() {
             </Section>
             <Section title="3. Eligible Refund Scenarios">
               <p>Refunds will be issued in the following circumstances:</p>
-              <p>(a) <strong>Technical Failure:</strong> If TempleSphere fails to meet the 99.9% monthly uptime SLA and the downtime directly caused material disruption to your operations, a partial credit or refund proportionate to the downtime will be issued.</p>
+              <p>(a) <strong>Technical Failure:</strong> If TIRTHA fails to meet the 99.9% monthly uptime SLA and the downtime directly caused material disruption to your operations, a partial credit or refund proportionate to the downtime will be issued.</p>
               <p>(b) <strong>Billing Error:</strong> If you were charged an incorrect amount due to a system error on our part, a full refund of the excess amount will be processed within 7 business days.</p>
               <p>(c) <strong>Duplicate Payment:</strong> Duplicate charges resulting from a payment processing error will be fully refunded within 5 business days.</p>
             </Section>
@@ -44,16 +44,16 @@ export default function RefundPolicyPage() {
               <p>The following are non-refundable under any circumstances: (a) one-time implementation or onboarding fees; (b) add-on services or professional services already rendered; (c) subscription fees for periods already used; (d) fees paid for white-label customisation work completed.</p>
             </Section>
             <Section title="5. Refund Process">
-              <p>To request a refund, email billing@templesphere.in with your account ID, subscription details, and the reason for the refund request. We will review and respond within 3 business days. Approved refunds are processed within 7–10 business days to the original payment method.</p>
+              <p>To request a refund, email billing@tirtha.in with your account ID, subscription details, and the reason for the refund request. We will review and respond within 3 business days. Approved refunds are processed within 7–10 business days to the original payment method.</p>
             </Section>
             <Section title="6. Devotee-Facing Transactions">
-              <p>Refund policies for devotee-facing transactions (darshan tickets, pooja bookings, laddu orders) are governed by each temple's own refund policy set within the TempleSphere platform. TempleSphere is not responsible for refunds on transactions between temples and their devotees.</p>
+              <p>Refund policies for devotee-facing transactions (darshan tickets, pooja bookings, laddu orders) are governed by each temple's own refund policy set within the TIRTHA platform. TIRTHA is not responsible for refunds on transactions between temples and their devotees.</p>
             </Section>
             <Section title="7. Dispute Resolution">
-              <p>If you are unsatisfied with our refund decision, you may escalate to billing-escalation@templesphere.in. We commit to resolving all billing disputes within 14 business days.</p>
+              <p>If you are unsatisfied with our refund decision, you may escalate to billing-escalation@tirtha.in. We commit to resolving all billing disputes within 14 business days.</p>
             </Section>
             <Section title="8. Contact">
-              <p>Billing queries: billing@templesphere.in | +91 98765 43210</p>
+              <p>Billing queries: billing@tirtha.in | +91 98765 43210</p>
             </Section>
           </div>
         </section>

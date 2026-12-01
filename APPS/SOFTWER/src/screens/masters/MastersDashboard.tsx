@@ -7,6 +7,7 @@ import PoojaSettingsUI from './custom/PoojaSettingsUI';
 import { 
   templeInfoConfig, templeTimingsConfig, festivalCalendarConfig,
   poojaCategoriesConfig, monthlyPoojaPlansConfig, donationCategoriesConfig,
+  donationSchemesConfig,
   receiptSettingsConfig, printerSettingsConfig, qrSettingsConfig, paymentSettingsConfig
 } from './masterConfigs';
 
@@ -14,7 +15,8 @@ import { useSearchParams } from 'react-router-dom';
 
 const modules = [
   { group: 'Core Data', configs: [templeInfoConfig, templeTimingsConfig, festivalCalendarConfig] },
-  { group: 'Poojas & Donations', configs: [poojaCategoriesConfig, monthlyPoojaPlansConfig, donationCategoriesConfig] },
+  { group: 'Poojas', configs: [poojaCategoriesConfig, monthlyPoojaPlansConfig] },
+  { group: 'Donations', configs: [donationCategoriesConfig, donationSchemesConfig] },
   { group: 'Settings', configs: [receiptSettingsConfig, printerSettingsConfig, qrSettingsConfig, paymentSettingsConfig] }
 ];
 
@@ -25,13 +27,22 @@ export default function MastersDashboard() {
   const activeTabConfigs = modules.find(t => t.group === activeTab)?.configs || modules[0].configs;
   const [activeConfig, setActiveConfig] = useState(activeTabConfigs[0]);
 
+  // Keep activeConfig in sync with tab changes
+  React.useEffect(() => {
+    if (!activeTabConfigs.some(c => c?.id === activeConfig?.id)) {
+      setActiveConfig(activeTabConfigs[0]);
+    }
+  }, [activeTab, activeTabConfigs]);
+
+  const currentConfig = activeConfig || activeTabConfigs[0] || modules[0].configs[0];
+
   return (
     <div className="flex h-full flex-col gap-6 animate-in fade-in duration-500">
       
-      <div className="mb-4">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Master Data</h2>
+      <div className="bg-[#FFFFFF] dark:bg-[#361E1A] border border-[#EDE2CF] dark:border-[#C69A45]/30 rounded-2xl p-5 shadow-sm">
+        <h2 className="text-xl font-bold text-[#49332C] dark:text-[#FAF7EF] mb-3">Master Data</h2>
         
-        <div className="flex overflow-x-auto hide-scrollbar space-x-2 border-b border-gray-200 dark:border-gray-700 pb-px">
+        <div className="flex flex-wrap gap-2 border-b border-[#EDE2CF] dark:border-[#C69A45]/25 pb-3">
           {modules.map((group) => {
             const isActive = activeTab === group.group;
             return (
@@ -41,10 +52,10 @@ export default function MastersDashboard() {
                   setActiveTab(group.group);
                   setActiveConfig(group.configs[0]);
                 }}
-                className={`px-4 py-3 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${
+                className={`px-4 py-2 text-sm font-bold rounded-xl border transition-all whitespace-nowrap ${
                   isActive 
-                    ? 'border-orange-600 text-orange-600 dark:text-orange-400' 
-                    : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                    ? 'bg-[#652D27] text-[#FAF7EF] border-[#652D27] shadow-sm' 
+                    : 'bg-[#FAF7EF] text-[#49332C] border-[#EDE2CF] hover:border-[#C69A45]'
                 }`}
               >
                 {group.group}
@@ -59,7 +70,7 @@ export default function MastersDashboard() {
               key={config.id}
               onClick={() => setActiveConfig(config)}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                activeConfig.id === config.id 
+                currentConfig?.id === config.id 
                   ? 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300' 
                   : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
               }`}
@@ -72,16 +83,16 @@ export default function MastersDashboard() {
 
       {/* Main Content */}
       <div className="flex-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm flex flex-col overflow-hidden min-h-0">
-        {activeConfig.id === 'temple-info' ? (
+        {currentConfig?.id === 'temple-info' ? (
           <TempleInfoSettings />
-        ) : activeConfig.id === 'temple-timings' ? (
+        ) : currentConfig?.id === 'temple-timings' ? (
           <TempleTimingsUI />
-        ) : activeConfig.id === 'festival-calendar' ? (
+        ) : currentConfig?.id === 'festival-calendar' ? (
           <FestivalCalendarUI />
-        ) : activeConfig.id === 'pooja-categories' ? (
+        ) : currentConfig?.id === 'pooja-categories' || currentConfig?.id === 'monthly-pooja-plans' ? (
           <PoojaSettingsUI />
         ) : (
-          <MasterDataGrid config={activeConfig} />
+          <MasterDataGrid config={currentConfig} />
         )}
       </div>
       
