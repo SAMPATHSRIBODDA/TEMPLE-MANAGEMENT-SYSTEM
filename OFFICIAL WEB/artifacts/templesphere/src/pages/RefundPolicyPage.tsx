@@ -1,64 +1,46 @@
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
-import { motion } from "framer-motion";
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="mb-10">
-      <h2 className="text-xl font-bold mb-4 text-foreground">{title}</h2>
-      <div className="text-muted-foreground text-sm leading-relaxed space-y-3">{children}</div>
-    </div>
-  );
-}
+import { LegalLayout, Section, Bullets, DataTable, Mail } from "@/components/LegalLayout";
+import { LEGAL } from "@/lib/legal";
 
 export default function RefundPolicyPage() {
+  const e = LEGAL.emails;
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <section className="pt-20 pb-10 bg-muted/20 border-b">
-          <div className="container mx-auto px-4 md:px-8">
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-              <h1 className="text-4xl font-bold tracking-tight mb-3">Refund Policy</h1>
-              <p className="text-muted-foreground">Last updated: 1 January 2025</p>
-            </motion.div>
-          </div>
-        </section>
-        <section className="py-14 bg-background">
-          <div className="container mx-auto px-4 md:px-8 max-w-3xl">
-            <Section title="1. Overview">
-              <p>This Refund Policy applies to all subscriptions and purchases made for TIRTHA's Temple Management System platform and associated services. We are committed to fair and transparent refund practices.</p>
-            </Section>
-            <Section title="2. Subscription Refunds">
-              <p><strong>Free Trial Period:</strong> All plans include a 30-day free trial. No payment is charged during the trial, and no refund is applicable.</p>
-              <p><strong>Monthly Subscriptions:</strong> Monthly subscription fees are non-refundable once the billing cycle has commenced. If you cancel your subscription, you will retain access to the platform until the end of the current billing period.</p>
-              <p><strong>Annual Subscriptions:</strong> Annual subscriptions may be refunded on a pro-rata basis for the unused months if cancellation is requested within 14 days of renewal. After 14 days, annual fees are non-refundable but access continues until the subscription term ends.</p>
-            </Section>
-            <Section title="3. Eligible Refund Scenarios">
-              <p>Refunds will be issued in the following circumstances:</p>
-              <p>(a) <strong>Technical Failure:</strong> If TIRTHA fails to meet the 99.9% monthly uptime SLA and the downtime directly caused material disruption to your operations, a partial credit or refund proportionate to the downtime will be issued.</p>
-              <p>(b) <strong>Billing Error:</strong> If you were charged an incorrect amount due to a system error on our part, a full refund of the excess amount will be processed within 7 business days.</p>
-              <p>(c) <strong>Duplicate Payment:</strong> Duplicate charges resulting from a payment processing error will be fully refunded within 5 business days.</p>
-            </Section>
-            <Section title="4. Non-Refundable Items">
-              <p>The following are non-refundable under any circumstances: (a) one-time implementation or onboarding fees; (b) add-on services or professional services already rendered; (c) subscription fees for periods already used; (d) fees paid for white-label customisation work completed.</p>
-            </Section>
-            <Section title="5. Refund Process">
-              <p>To request a refund, email billing@tirtha.in with your account ID, subscription details, and the reason for the refund request. We will review and respond within 3 business days. Approved refunds are processed within 7–10 business days to the original payment method.</p>
-            </Section>
-            <Section title="6. Devotee-Facing Transactions">
-              <p>Refund policies for devotee-facing transactions (darshan tickets, pooja bookings, laddu orders) are governed by each temple's own refund policy set within the TIRTHA platform. TIRTHA is not responsible for refunds on transactions between temples and their devotees.</p>
-            </Section>
-            <Section title="7. Dispute Resolution">
-              <p>If you are unsatisfied with our refund decision, you may escalate to billing-escalation@tirtha.in. We commit to resolving all billing disputes within 14 business days.</p>
-            </Section>
-            <Section title="8. Contact">
-              <p>Billing queries: billing@tirtha.in | +91 98765 43210</p>
-            </Section>
-          </div>
-        </section>
-      </main>
-      <Footer />
-    </div>
+    <LegalLayout
+      title="Refund & Cancellation Policy"
+      summary="How cancellations and refunds work for devotees' bookings and donations, and for temples' TIRTHA subscriptions."
+    >
+      <Section title="Part A — Devotee bookings, donations and prasadam">
+        <p>Payments for darshan tickets, poojas and sevas, laddu prasadam, function halls and donations are made to the <strong>temple</strong>. The temple provides the service and decides cancellations and refunds; TIRTHA provides the software and payment workflow. Where a temple publishes stricter or more generous rules at its counter or in the app, those rules apply.</p>
+        <DataTable
+          head={["Item", "Cancellation", "Refund"]}
+          rows={[
+            ["Darshan / entry tickets", "Valid only for the date and slot booked; unused tickets expire automatically after that date.", "Not refundable once issued, unless the temple cancels or closes the darshan slot."],
+            ["Pooja & seva bookings", "Request cancellation from the temple before the first scheduled pooja date.", "At the temple's discretion. No refund for pooja days already performed or prasadam already issued."],
+            ["Function hall bookings", "Request cancellation from the temple with your booking number.", "Advance refunds follow the temple's hall rules. The caution deposit is refunded in full after the post-event inspection, less any damage or cleaning charges."],
+            ["Laddu / prasadam orders", "Cannot be cancelled after the pickup token is issued.", "Not refundable once collected. If the temple cannot supply the order, it is refunded."],
+            ["Donations", "Donations are voluntary offerings and cannot be cancelled.", "Not refundable, except a duplicate payment or a wrong amount caused by a technical error, if reported within 7 days."],
+          ]}
+        />
+        <p><strong>Failed or duplicate online payments:</strong> if money is debited but the booking or donation is not confirmed, the payment is automatically reversed by Razorpay and your bank, usually within 5–7 business days. Contact us with your payment ID if it has not arrived.</p>
+        <p><strong>How to request:</strong> contact the temple's help desk (shown on the temple page in the app), or raise a support request in the app or at <Mail to={e.support} /> with your receipt or booking number. Approved online refunds are returned to the original payment method within 5–7 business days of approval; counter payments are refunded at the temple counter. The booking or receipt is then marked cancelled and refunded in your history.</p>
+      </Section>
+
+      <Section title="Part B — TIRTHA subscriptions for temples">
+        <Bullets
+          items={[
+            <><strong>Trial:</strong> no charge is made during a trial, so no refund applies.</>,
+            <><strong>Monthly plans:</strong> fees are non-refundable once the billing cycle has started. If you cancel, you keep access until the end of the paid month.</>,
+            <><strong>Yearly plans:</strong> if you cancel within 14 days of a new or renewed yearly term, we refund the unused months pro-rata. After 14 days the fee is non-refundable but access continues to the end of the term.</>,
+            <><strong>Service credits:</strong> if monthly uptime falls below 99.9% (excluding announced maintenance) and this materially disrupted your operations, you may request a credit or refund proportionate to the downtime.</>,
+            <><strong>Billing errors and duplicate charges:</strong> refunded in full for the excess amount within 7 business days of confirmation.</>,
+            <><strong>Non-refundable:</strong> onboarding or implementation fees, professional or white-label customisation work already delivered, and periods already used.</>,
+          ]}
+        />
+        <p>To request a refund, email <Mail to={e.billing} /> from your registered address with your temple name, plan and reason. We reply within 3 business days; approved refunds reach the original payment method within 7–10 business days. If you disagree with the outcome, write to our Grievance Officer at <Mail to={e.grievance} />; we resolve billing disputes within 14 business days.</p>
+      </Section>
+
+      <Section title="Contact">
+        <p>Devotee refunds: the temple help desk or <Mail to={e.support} /> · Subscription billing: <Mail to={e.billing} /> · Phone: {LEGAL.phone}</p>
+      </Section>
+    </LegalLayout>
   );
 }

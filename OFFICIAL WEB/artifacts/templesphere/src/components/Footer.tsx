@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { Twitter, Linkedin, Instagram, Youtube } from "lucide-react";
 import { TirthaLogo } from "@/components/TirthaLogo";
+import { LEGAL_PAGES } from "@/lib/legal";
 
 export function Footer() {
   const year = new Date().getFullYear();
@@ -56,7 +57,7 @@ export function Footer() {
           <div>
             <h3 className="font-semibold mb-4 text-foreground text-sm">Legal</h3>
             <ul className="space-y-3 text-sm text-muted-foreground">
-              {[["Privacy Policy","/privacy-policy"],["Terms & Conditions","/terms"],["Refund Policy","/refund-policy"],["Cookie Policy","/cookie-policy"]].map(([label, href]) => (
+              {LEGAL_PAGES.map(({ label, href }) => (
                 <li key={href}><Link href={href} className="hover:text-primary transition-colors">{label}</Link></li>
               ))}
             </ul>

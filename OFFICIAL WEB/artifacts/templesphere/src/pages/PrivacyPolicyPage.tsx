@@ -1,73 +1,137 @@
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
-import { motion } from "framer-motion";
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="mb-10">
-      <h2 className="text-xl font-bold mb-4 text-foreground">{title}</h2>
-      <div className="text-muted-foreground text-sm leading-relaxed space-y-3">{children}</div>
-    </div>
-  );
-}
+import { Link } from "wouter";
+import { LegalLayout, Section, Bullets, DataTable, Mail } from "@/components/LegalLayout";
+import { LEGAL } from "@/lib/legal";
 
 export default function PrivacyPolicyPage() {
+  const e = LEGAL.emails;
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <section className="pt-20 pb-10 bg-muted/20 border-b">
-          <div className="container mx-auto px-4 md:px-8">
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-              <h1 className="text-4xl font-bold tracking-tight mb-3">Privacy Policy</h1>
-              <p className="text-muted-foreground">Last updated: 1 January 2025</p>
-            </motion.div>
-          </div>
-        </section>
-        <section className="py-14 bg-background">
-          <div className="container mx-auto px-4 md:px-8 max-w-3xl">
-            <Section title="1. Introduction">
-              <p>TIRTHA Technologies Private Limited ("TIRTHA", "we", "our", or "us") is committed to protecting the privacy of our users. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our Temple Management System platform, mobile application, and associated services (collectively, "Services").</p>
-              <p>By accessing or using our Services, you agree to this Privacy Policy. If you do not agree, please discontinue use of our Services.</p>
-            </Section>
-            <Section title="2. Information We Collect">
-              <p><strong>Account Information:</strong> When you register, we collect your name, temple name, email address, phone number, and role within your organisation.</p>
-              <p><strong>Devotee Data:</strong> Through use of the platform, you may input devotee information including names, contact details, and booking history. This data is owned by your temple organisation and processed by us on your behalf.</p>
-              <p><strong>Transaction Data:</strong> We collect records of donations, ticket purchases, laddu orders, and pooja bookings for billing, reporting, and audit purposes.</p>
-              <p><strong>Usage Data:</strong> We automatically collect information about how you interact with our Services, including IP addresses, browser type, pages visited, and timestamps.</p>
-              <p><strong>Device Information:</strong> For mobile app users, we collect device identifiers, operating system version, and push notification tokens.</p>
-            </Section>
-            <Section title="3. How We Use Your Information">
-              <p>We use collected information to: (a) provide and maintain the Services; (b) process transactions and generate receipts; (c) send operational notifications such as booking confirmations; (d) improve and personalise the platform; (e) comply with legal obligations; (f) detect and prevent fraud or misuse; and (g) respond to customer support inquiries.</p>
-            </Section>
-            <Section title="4. Data Sharing and Disclosure">
-              <p>We do not sell your personal data. We may share information with: (a) service providers who assist in operating our platform (cloud hosting, payment processors, email services) under strict data processing agreements; (b) government authorities if required by applicable law; and (c) successors in interest in case of merger or acquisition, with advance notice to you.</p>
-            </Section>
-            <Section title="5. Data Security">
-              <p>We implement industry-standard security measures including AES-256 encryption at rest, TLS 1.3 in transit, role-based access controls, and regular security audits. While no system is 100% secure, we continuously work to protect your data.</p>
-            </Section>
-            <Section title="6. Data Retention">
-              <p>We retain your data for as long as your account is active or as necessary to provide Services. Financial transaction records are retained for 7 years as required by Indian accounting laws. You may request deletion of your account data by writing to privacy@tirtha.in.</p>
-            </Section>
-            <Section title="7. Your Rights">
-              <p>Under applicable Indian privacy law and GDPR where applicable, you have the right to: access your personal data; correct inaccurate data; request deletion; object to processing; and data portability. To exercise these rights, email privacy@tirtha.in.</p>
-            </Section>
-            <Section title="8. Cookies">
-              <p>We use cookies and similar tracking technologies to maintain sessions, analyse usage, and improve the platform. You may control cookies through your browser settings. See our Cookie Policy for full details.</p>
-            </Section>
-            <Section title="9. Children's Privacy">
-              <p>Our Services are not directed to individuals under 18 years of age. We do not knowingly collect personal information from minors. If you believe we have collected such information, contact us immediately.</p>
-            </Section>
-            <Section title="10. Changes to This Policy">
-              <p>We may update this Privacy Policy periodically. We will notify you of material changes via email or a prominent notice within the platform. Your continued use after such notice constitutes acceptance of the revised policy.</p>
-            </Section>
-            <Section title="11. Contact Us">
-              <p>For privacy-related inquiries: privacy@tirtha.in | TIRTHA Technologies Pvt. Ltd., 12th Floor, Prestige Tech Tower, Outer Ring Road, Bellandur, Bengaluru — 560103, Karnataka, India.</p>
-            </Section>
-          </div>
-        </section>
-      </main>
-      <Footer />
-    </div>
+    <LegalLayout
+      title="Privacy Policy"
+      summary="What personal data the TIRTHA platform collects, why, who it is shared with, and the choices and rights you have. Written to match how our software actually works."
+    >
+      <Section title="1. Who we are and what this policy covers">
+        <p>{LEGAL.company} ("{LEGAL.brand}", "we", "us") builds and operates the TIRTHA Temple Management System. This policy covers:</p>
+        <Bullets
+          items={[
+            <>the official website at <strong>tirtha.live</strong>, including the contact, demo and pricing pages;</>,
+            <>the <strong>TIRTHA devotee mobile app</strong> (Android / iOS, package <code>tirtha.live.app</code>);</>,
+            <>the <strong>Temple Admin Dashboard</strong> and <strong>Counter Software</strong> (desktop) used by temple staff;</>,
+            <>the TIRTHA cloud API at <strong>{LEGAL.apiHost}</strong> that all of these use (together, the "Services").</>,
+          ]}
+        />
+        <p>This policy is published in line with the Information Technology Act, 2000, the IT (Reasonable Security Practices and Procedures and Sensitive Personal Data or Information) Rules, 2011, and the Digital Personal Data Protection Act, 2023 ("DPDP Act").</p>
+      </Section>
+
+      <Section title="2. Our role: temple vs. TIRTHA">
+        <p>Each temple that subscribes to TIRTHA decides what devotee information it collects at its counters and through its app — for example for darshan tickets, poojas, donations and hall bookings. For that devotee data the <strong>temple is the Data Fiduciary</strong> and TIRTHA acts as its <strong>Data Processor</strong>, processing the data only to provide the Services to that temple.</p>
+        <p>TIRTHA is the Data Fiduciary for data about the people who use TIRTHA directly: temple administrators and staff accounts, devotee app accounts, website visitors, and anyone who contacts us or books a demo.</p>
+      </Section>
+
+      <Section title="3. Information we collect">
+        <p>We only collect what the Services need to work. The table below lists each category exactly as it is stored by the platform.</p>
+        <DataTable
+          head={["Category", "What is collected", "Where it comes from"]}
+          rows={[
+            [<strong>Account details</strong>, "First and last name, email address, mobile number, password (stored only as a one-way bcrypt hash), role, profile photo, account status and last login time.", "You, when you register or when a temple admin creates a staff account."],
+            [<strong>Google Sign-In</strong>, "Your Google account ID, name, email address and profile photo, and the phone number if you add one.", "Google, only if you choose “Continue with Google”."],
+            [<strong>Devotee profile</strong>, "Gotra, date of birth, anniversary, postal address, and names, relationships and dates of birth of family members you add.", "You or the temple counter, optionally."],
+            [<strong>Darshan tickets</strong>, "Ticket type, date and time slot, adult / child count, QR code, price and booking channel.", "Bookings made in the app or at the counter."],
+            [<strong>Pooja & seva bookings</strong>, "Devotee name, phone, gotra, nakshatra, rashi, sankalpam names, family members (name, relationship, nakshatra, gotram, age), dates, attendance scans and prasadam status.", "Bookings made in the app or at the counter."],
+            [<strong>Function hall bookings</strong>, "Name, phone, email, address, event type and title, guest count, dates and slot, special requests, advance / balance payments and caution deposit.", "Bookings made in the app or at the counter."],
+            [<strong>Donations</strong>, "Donor name, phone, email, address, gotra, nakshatra, sankalpam, amount, category, and PAN — only when you want an 80G tax-exemption receipt.", "You or the temple counter."],
+            [<strong>Laddu / prasadam orders</strong>, "Product, quantity, total price and a pickup token.", "Orders made in the app or at the counter."],
+            [<strong>Payment records</strong>, "Amount, currency, method, Razorpay order ID, payment ID and signature, payment status, refund status and receipt number.", "Razorpay and the temple counter. We never receive or store your card number, CVV, UPI PIN or bank login."],
+            [<strong>Support requests</strong>, "Name, phone, email, temple, related booking, subject and description.", "The website contact form, the app's help section, or the counter."],
+            [<strong>Temple staff records</strong>, "Employee code, designation, department, joining date, salary, contact details, shifts, and attendance check-in / check-out times.", "The temple administrator."],
+            [<strong>Device & security data</strong>, "Push-notification (FCM) token, sign-in sessions with IP address, browser / device user agent, and audit-log entries of actions taken by staff accounts.", "Your device and our servers, automatically."],
+            [<strong>Uploaded images</strong>, "Temple photos, banners, festival galleries and profile photos uploaded by temple admins.", "Temple admins."],
+          ]}
+        />
+        <p>We do <strong>not</strong> collect your precise location, contacts, call logs, SMS, camera or microphone data. The website and apps do not contain advertising or third-party analytics / tracking SDKs.</p>
+      </Section>
+
+      <Section title="4. Why we use your information">
+        <Bullets
+          items={[
+            "To create and secure your account and keep you signed in.",
+            "To issue darshan tickets, confirm pooja and hall bookings, verify QR codes at the temple, and manage prasadam pickup.",
+            "To process payments through Razorpay, issue receipts and, where you provide PAN, 80G donation receipts.",
+            "To send you receipts and booking updates by WhatsApp, SMS, email or push notification, and temple announcements you have opted to receive through the app.",
+            "To let temples run their operations: counters, accounting, inventory, staff attendance and reports.",
+            "To detect and prevent fraud, abuse and unauthorised access (for example login lock-outs, rate limiting and audit logs).",
+            "To answer support requests and demo enquiries.",
+            "To meet legal, tax and accounting obligations.",
+          ]}
+        />
+        <p>We rely on your consent (which you can withdraw), on the performance of the service you asked for, and on legitimate uses permitted under the DPDP Act such as compliance with law. We do not use your data to build advertising profiles.</p>
+      </Section>
+
+      <Section title="5. Who we share it with">
+        <p><strong>We do not sell or rent personal data.</strong> We share it only with:</p>
+        <DataTable
+          head={["Recipient", "Purpose", "Data shared"]}
+          rows={[
+            ["The temple you book with or donate to", "Delivering the service at the temple and keeping its records", "Your booking, donation and receipt details"],
+            ["Razorpay", "Online payments, refunds", "Amount, order details, and the contact details needed for checkout"],
+            ["Google (Google Sign-In, Firebase Cloud Messaging)", "Signing in, push notifications", "Google account identifiers; device push token"],
+            ["Meta (WhatsApp Cloud API)", "Sending receipts and booking confirmations on WhatsApp", "Phone number, name, receipt / booking details"],
+            ["Twilio and email (SMTP) providers", "SMS and email notifications", "Phone number or email address, message content"],
+            ["Cloudinary", "Storing and serving uploaded images", "Images uploaded by temple admins"],
+            ["Cloud hosting and database providers", "Running the TIRTHA servers and database", "All platform data, stored on our behalf"],
+            ["Government or law-enforcement authorities", "Where required by law or a valid legal order", "Only what is legally required"],
+          ]}
+        />
+        <p>Service providers may only use the data to provide their service to us. If TIRTHA is merged or acquired, data may transfer to the successor under this policy, and we will notify you.</p>
+      </Section>
+
+      <Section title="6. How we protect your data">
+        <p>Our safeguards include encrypted HTTPS connections, bcrypt password hashing, signed access tokens, account lock-out after repeated failed logins, rate limiting, security headers, role-based permissions, per-temple data separation and audit logs. See <Link href="/data-safety" className="text-primary underline underline-offset-2">Data Safety & Security</Link> for details. No system is perfectly secure; if a breach affects you we will notify you and the relevant authorities as required by law.</p>
+      </Section>
+
+      <Section title="7. How long we keep it">
+        <Bullets
+          items={[
+            "Account and profile data: while your account is active, then deleted within 30 days of a verified deletion request (see below for exceptions).",
+            "Sign-in sessions: until you log out or the session expires (at most 90 days).",
+            "Receipts, payments, donations and other financial records: for the period required by Indian tax and accounting laws, even after an account is deleted.",
+            "Temple data: for the subscription term; after termination the temple may export it for 30 days, after which it may be permanently deleted.",
+            "Support tickets and audit logs: as long as needed to resolve the issue and investigate security events.",
+          ]}
+        />
+      </Section>
+
+      <Section title="8. Your rights and choices">
+        <p>Under the DPDP Act and other applicable law you can:</p>
+        <Bullets
+          items={[
+            "access a summary of the personal data we hold about you;",
+            "correct or update inaccurate or incomplete data;",
+            <>request erasure of your data and account — see <Link href="/delete-account" className="text-primary underline underline-offset-2">Account & Data Deletion</Link>;</>,
+            "withdraw consent, for example by turning off notifications in your phone settings or signing out of Google Sign-In;",
+            "nominate another person to exercise your rights in case of death or incapacity;",
+            "raise a grievance with us, and then with the Data Protection Board of India.",
+          ]}
+        />
+        <p>For data a temple collected about you, we will forward your request to that temple and help it respond. Email <Mail to={e.privacy} /> from the email or phone number linked to your account so we can verify you.</p>
+      </Section>
+
+      <Section title="9. Children">
+        <p>TIRTHA accounts are for people aged 18 and over. Devotees may add family members, including children, to pooja sankalpam or hall bookings; by doing so you confirm you are the parent or lawful guardian, or have their permission. We do not knowingly create accounts for children or track their behaviour. Contact us to remove a child's data.</p>
+      </Section>
+
+      <Section title="10. Storage location">
+        <p>Your data is stored on cloud servers operated by our hosting providers. Some providers (such as Google, Meta, Twilio, Cloudinary and Razorpay's partners) may process data outside India. Where they do, we rely on their contractual safeguards and only transfer data as permitted under Indian law.</p>
+      </Section>
+
+      <Section title="11. Changes to this policy">
+        <p>We will update the "Last updated" date when this policy changes, and notify you in the app or by email for significant changes.</p>
+      </Section>
+
+      <Section title="12. Contact and Grievance Officer">
+        <p>Privacy questions: <Mail to={e.privacy} /></p>
+        <p>Grievance Officer (IT Rules 2011 / DPDP Act): <Mail to={e.grievance} />. We acknowledge grievances within 72 hours and resolve them within 30 days.</p>
+        <p>{LEGAL.company}, {LEGAL.address}.</p>
+      </Section>
+    </LegalLayout>
   );
 }

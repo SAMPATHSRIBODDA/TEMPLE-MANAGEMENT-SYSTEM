@@ -18,6 +18,9 @@ import PrivacyPolicyPage from "@/pages/PrivacyPolicyPage";
 import TermsPage from "@/pages/TermsPage";
 import RefundPolicyPage from "@/pages/RefundPolicyPage";
 import CookiePolicyPage from "@/pages/CookiePolicyPage";
+import DataSafetyPage from "@/pages/DataSafetyPage";
+import ShippingPolicyPage from "@/pages/ShippingPolicyPage";
+import AccountDeletionPage from "@/pages/AccountDeletionPage";
 
 const queryClient = new QueryClient();
 
@@ -39,6 +42,10 @@ function Router() {
       <Route path="/terms" component={TermsPage} />
       <Route path="/refund-policy" component={RefundPolicyPage} />
       <Route path="/cookie-policy" component={CookiePolicyPage} />
+      <Route path="/data-safety" component={DataSafetyPage} />
+      <Route path="/shipping-policy" component={ShippingPolicyPage} />
+      <Route path="/delete-account" component={AccountDeletionPage} />
+      <Route path="/terms-and-conditions" component={TermsPage} />
       <Route component={NotFound} />
     </Switch>
   );

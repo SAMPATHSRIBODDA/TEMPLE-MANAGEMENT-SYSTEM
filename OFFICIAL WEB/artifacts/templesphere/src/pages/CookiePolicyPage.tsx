@@ -1,63 +1,41 @@
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
-import { motion } from "framer-motion";
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="mb-10">
-      <h2 className="text-xl font-bold mb-4 text-foreground">{title}</h2>
-      <div className="text-muted-foreground text-sm leading-relaxed space-y-3">{children}</div>
-    </div>
-  );
-}
+import { LegalLayout, Section, DataTable, Mail } from "@/components/LegalLayout";
+import { LEGAL } from "@/lib/legal";
 
 export default function CookiePolicyPage() {
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <section className="pt-20 pb-10 bg-muted/20 border-b">
-          <div className="container mx-auto px-4 md:px-8">
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-              <h1 className="text-4xl font-bold tracking-tight mb-3">Cookie Policy</h1>
-              <p className="text-muted-foreground">Last updated: 1 January 2025</p>
-            </motion.div>
-          </div>
-        </section>
-        <section className="py-14 bg-background">
-          <div className="container mx-auto px-4 md:px-8 max-w-3xl">
-            <Section title="1. What Are Cookies">
-              <p>Cookies are small text files placed on your device when you visit a website. They are widely used to make websites function efficiently and to provide information to site owners. TIRTHA uses cookies and similar tracking technologies (web beacons, pixels) to operate and improve our Services.</p>
-            </Section>
-            <Section title="2. Types of Cookies We Use">
-              <p><strong>Strictly Necessary Cookies:</strong> These are essential for the platform to function. They enable core features such as user authentication, session management, and security. These cannot be disabled.</p>
-              <p><strong>Performance Cookies:</strong> These collect anonymous information about how visitors use our platform — which pages are visited most, error messages encountered — helping us improve the user experience. We use tools such as Google Analytics for this purpose.</p>
-              <p><strong>Functional Cookies:</strong> These remember your preferences such as language settings, dashboard layouts, and notification preferences to provide a personalised experience.</p>
-              <p><strong>Marketing Cookies:</strong> Where you have consented, we use cookies to display relevant marketing about TIRTHA on third-party platforms. You may opt out of these at any time.</p>
-            </Section>
-            <Section title="3. Cookie Duration">
-              <p>Session cookies are temporary and expire when you close your browser. Persistent cookies remain on your device for a defined period (typically 30 days to 1 year depending on purpose) or until you delete them manually.</p>
-            </Section>
-            <Section title="4. Third-Party Cookies">
-              <p>Some cookies on our platform are set by third parties, including Google Analytics, Intercom (customer support), and payment processors. These third parties have their own privacy policies and cookie practices which we encourage you to review.</p>
-            </Section>
-            <Section title="5. Managing Cookies">
-              <p>You can control and delete cookies through your browser settings. Most browsers allow you to: view cookies stored on your device; delete cookies on exit or manually; block all or certain cookies from specific sites.</p>
-              <p>Note: Disabling strictly necessary cookies will prevent you from logging into the TIRTHA platform. Performance and functional cookies can be disabled with minimal impact on core functionality.</p>
-            </Section>
-            <Section title="6. Cookie Consent">
-              <p>On your first visit to the TIRTHA website, you will be presented with a cookie consent banner. By clicking "Accept All", you consent to our use of all cookie categories described above. You may click "Manage Preferences" to select which categories you consent to.</p>
-            </Section>
-            <Section title="7. Changes to This Policy">
-              <p>We may update this Cookie Policy to reflect changes in technology or law. We will notify you of material changes via a notice on our website or by email.</p>
-            </Section>
-            <Section title="8. Contact">
-              <p>For cookie-related queries: privacy@tirtha.in</p>
-            </Section>
-          </div>
-        </section>
-      </main>
-      <Footer />
-    </div>
+    <LegalLayout
+      title="Cookie Policy"
+      summary="How the TIRTHA website and web apps use cookies and browser storage. In short: no advertising or analytics cookies."
+    >
+      <Section title="1. The tirtha.live website">
+        <p>The public website does <strong>not</strong> set advertising, analytics or tracking cookies, and does not use third-party trackers. Contact and demo forms send your details directly to our support system; they are not stored in cookies.</p>
+        <p>If you open a link to Google Maps, YouTube or another site from a temple's page, that site may set its own cookies under its own policy.</p>
+      </Section>
+
+      <Section title="2. Temple Admin Dashboard and Counter Software">
+        <p>These sign-in apps use your browser's local storage (not advertising cookies) for things they need to work:</p>
+        <DataTable
+          head={["Item", "Purpose", "How long"]}
+          rows={[
+            ["Access and refresh tokens", "Keep you signed in securely", "Until you log out or the session expires"],
+            ["Signed-in user profile", "Show your name and role, and the modules you can use", "Until you log out"],
+            ["Interface preferences (such as a collapsed sidebar)", "Remember your layout", "Until you clear browser storage"],
+          ]}
+        />
+        <p>These are strictly necessary, so they do not need a consent banner. Blocking or clearing them will sign you out.</p>
+      </Section>
+
+      <Section title="3. Mobile app">
+        <p>The mobile app does not use cookies. It keeps your sign-in session, profile and notification token in its private on-device storage, which is excluded from Android cloud backups and removed when you uninstall the app.</p>
+      </Section>
+
+      <Section title="4. Managing storage">
+        <p>You can delete cookies and site data at any time in your browser settings. If we ever introduce optional analytics cookies, we will update this policy and ask for your consent first.</p>
+      </Section>
+
+      <Section title="5. Contact">
+        <p>Questions: <Mail to={LEGAL.emails.privacy} /></p>
+      </Section>
+    </LegalLayout>
   );
 }
