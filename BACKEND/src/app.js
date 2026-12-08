@@ -77,6 +77,7 @@ const uploadRoutes = require('./routes/uploadRoutes');
 const bannerRoutes = require('./routes/bannerRoutes');
 const poojaBookingRoutes = require('./routes/poojaBookingRoutes');
 const functionBookingRoutes = require('./routes/functionBookingRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 
 // Serve uploaded assets statically with cross-origin caching
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
@@ -107,6 +108,7 @@ app.use('/api/v1/upload', uploadRoutes);
 app.use('/api/v1/banners', bannerRoutes);
 app.use('/api/v1/pooja-bookings', poojaBookingRoutes);
 app.use('/api/v1/function-bookings', functionBookingRoutes);
+app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/function-venues', (req, res, next) => {
   req.url = '/venues' + req.url;
   functionBookingRoutes(req, res, next);

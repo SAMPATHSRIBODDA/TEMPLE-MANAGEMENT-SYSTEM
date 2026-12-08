@@ -81,6 +81,7 @@ export default function DataSafetyPage() {
             ["Role-based permissions", "Staff see only the modules their temple administrator grants them."],
             ["Per-temple data separation", "Every record is tagged with the temple it belongs to, so each temple works with its own data."],
             ["Audit logs", "Staff actions are recorded with user, time, IP address and device for accountability."],
+            ["Payment verification", "Before an online booking or donation is confirmed, the server checks with Razorpay that the payment was completed for the exact amount and has not been used before."],
           ]}
         />
       </Section>

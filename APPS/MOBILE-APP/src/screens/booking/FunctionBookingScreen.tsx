@@ -18,6 +18,7 @@ import { ms, vs } from '../../utils/responsive';
 import { apiFetch } from '../../config/api';
 import { StandardHeader } from '../../components/StandardHeader';
 import { useAuth } from '../../contexts/AuthContext';
+import { payWithRazorpay, PaymentCancelledError } from '../../services/razorpayCheckout';
 import { useBranding } from '../../branding/brandingContext';
 
 interface AllowedSlot {
@@ -163,6 +164,17 @@ export const FunctionBookingScreen = ({ navigation }: any) => {
 
     setSubmitting(true);
     try {
+      // Pay the advance online through Razorpay first; the server confirms it before booking.
+      const checkout =
+        paymentMode === 'Razorpay'
+          ? await payWithRazorpay({
+              amount: selectedVenue.advanceAmountRequired,
+              purpose: 'function',
+              accessToken,
+              prefill: { name: devoteeName.trim(), phone: devoteePhone.trim(), email: devoteeEmail.trim() },
+            })
+          : null;
+
       const payload = {
         venueId: selectedVenue._id,
         devoteeName: devoteeName.trim(),
@@ -178,6 +190,9 @@ export const FunctionBookingScreen = ({ navigation }: any) => {
         paymentMode,
         paidAmount: selectedVenue.advanceAmountRequired,
         bookingChannel: 'Mobile App',
+        razorpayOrderId: checkout?.razorpayOrderId,
+        razorpayPaymentId: checkout?.razorpayPaymentId,
+        razorpaySignature: checkout?.razorpaySignature,
       };
 
       const res = await apiFetch('/function-bookings', {
@@ -201,6 +216,7 @@ export const FunctionBookingScreen = ({ navigation }: any) => {
         Alert.alert('Booking Error', res?.message || 'Could not complete reservation.');
       }
     } catch (err: any) {
+      if (err instanceof PaymentCancelledError) return;
       Alert.alert('Error', err?.message || 'Server connection error.');
     } finally {
       setSubmitting(false);

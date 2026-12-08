@@ -65,7 +65,9 @@ export const GenericSectionBookingScreen: React.FC<Props> = ({ route, navigation
       slot: 'N/A',
       quantity: persons,
       totalPrice: persons * pricePerPerson,
-      type: 'Ticket'
+      type: 'Ticket',
+      categoryId: ticketType._id,
+      sectionName: ticketType.sectionName || sectionName,
     });
   };
 

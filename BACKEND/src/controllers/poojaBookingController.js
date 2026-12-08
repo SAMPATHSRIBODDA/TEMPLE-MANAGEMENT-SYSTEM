@@ -6,6 +6,7 @@ const { emitLiveUpdate } = require('../utils/socketEmitter');
 const { resolveTempleFilter, resolveTargetTempleId } = require('../services/financeService');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
+const { isStaffRequest, confirmOrderPayment, sendPaymentError } = require('../utils/razorpayGateway');
 
 // Helper to format date YYYY-MM-DD in local/IST string
 const formatDateYMD = (d) => {
@@ -34,6 +35,7 @@ exports.createBooking = async (req, res) => {
       startDate,
       razorpayPaymentId,
       razorpayOrderId,
+      razorpaySignature,
       templeId,
     } = req.body;
 
@@ -78,6 +80,23 @@ exports.createBooking = async (req, res) => {
     }
 
     const isPaidOnline = paymentMode === 'Razorpay' || paymentMode === 'Online';
+
+    // Devotee online payments must be a real, paid Razorpay order for the pooja price.
+    // Staff recording a payment taken at the counter are trusted.
+    let verifiedPayment = null;
+    if (isPaidOnline && !isStaffRequest(req)) {
+      try {
+        verifiedPayment = await confirmOrderPayment({
+          orderId: razorpayOrderId,
+          expectedAmount: pooja.price,
+          paymentId: razorpayPaymentId,
+          signature: razorpaySignature,
+        });
+      } catch (err) {
+        return sendPaymentError(res, err);
+      }
+    }
+
     const paymentStatus = isPaidOnline ? 'completed' : 'pending_counter_payment';
     const bookingStatus = isPaidOnline ? 'confirmed' : 'pending_cash';
 
@@ -146,8 +165,8 @@ exports.createBooking = async (req, res) => {
         amount: pooja.price,
         method: paymentMode === 'Razorpay' ? 'Razorpay' : 'Online',
         status: 'captured',
-        razorpayPaymentId,
-        razorpayOrderId,
+        razorpayPaymentId: verifiedPayment ? verifiedPayment.paymentId : razorpayPaymentId,
+        razorpayOrderId: verifiedPayment ? verifiedPayment.orderId : razorpayOrderId,
         referenceModel: 'Pooja',
         referenceId: booking._id,
       });

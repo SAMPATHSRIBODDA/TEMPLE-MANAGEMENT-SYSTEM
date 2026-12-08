@@ -7,7 +7,7 @@ router.use(protect);
 
 // Master Unified Revenue & Transactions (All Categories & Channels)
 router.get('/unified', transactionController.getUnifiedTransactions);
-router.post('/confirm-cash-payment', transactionController.confirmUnifiedCashPayment);
+router.post('/confirm-cash-payment', authorize('Super Admin', 'Temple Admin', 'Counter Staff', 'Accountant'), transactionController.confirmUnifiedCashPayment);
 
 // Refunds & Cancellations Register & Settlement
 router.get('/refunds', transactionController.getRefunds);
@@ -36,6 +36,6 @@ router.get('/online-bookings', transactionController.getOnlineBookings);
 
 // Get tickets for wallet
 router.get('/tickets', transactionController.getTickets);
-router.post('/tickets/:id/confirm-cash', transactionController.confirmCashTicketPayment);
+router.post('/tickets/:id/confirm-cash', authorize('Super Admin', 'Temple Admin', 'Counter Staff', 'Accountant'), transactionController.confirmCashTicketPayment);
 
 module.exports = router;

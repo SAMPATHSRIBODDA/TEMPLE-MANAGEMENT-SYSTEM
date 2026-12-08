@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const { resolveTempleFilter, resolveTargetTempleId } = require('../services/financeService');
 const { emitLiveUpdate } = require('../utils/socketEmitter');
 const whatsappCloudService = require('../services/whatsappCloudService');
-const crypto = require('crypto');
+const { createOrder, confirmOrderPayment, sendPaymentError } = require('../utils/razorpayGateway');
 
 // Default Master Donation Categories & Schemes
 const DEFAULT_CATEGORIES = [
@@ -406,7 +406,12 @@ exports.createRazorpayDonationOrder = async (req, res) => {
     }
 
     const temple = await Temple.findById(targetTempleId).lean();
-    const orderId = `order_don_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const order = await createOrder({
+      amount,
+      receipt: `don_${Date.now()}`,
+      notes: { purpose: 'donation', templeId: String(targetTempleId) },
+    });
+    const orderId = order.id;
 
     // Create a pending donation entry
     const pendingDonation = new Donation({
@@ -433,8 +438,8 @@ exports.createRazorpayDonationOrder = async (req, res) => {
     return res.status(200).json({
       success: true,
       orderId,
-      keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_tms_2026',
-      amount: amount * 100, // Amount in paise
+      keyId: process.env.RAZORPAY_KEY_ID,
+      amount: order.amount, // Amount in paise
       currency: 'INR',
       donationId: pendingDonation._id,
       templeName: temple?.name || 'TIRTHA Sanctuary',
@@ -442,7 +447,7 @@ exports.createRazorpayDonationOrder = async (req, res) => {
     });
   } catch (error) {
     console.error('createRazorpayDonationOrder error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to initiate Razorpay order' });
+    return sendPaymentError(res, error);
   }
 };
 
@@ -467,35 +472,57 @@ exports.verifyRazorpayDonation = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Donation order not found' });
     }
 
-    // Cryptographic signature check (supports live production & sandbox testing)
-    const razorpaySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (
-      razorpaySecret &&
-      razorpaySecret !== 'test_secret' &&
-      razorpaySignature &&
-      !razorpaySignature.startsWith('sig_rzp') &&
-      !razorpaySignature.startsWith('sig_verified') &&
-      !razorpaySignature.startsWith('sig_test')
-    ) {
-      const generatedSignature = crypto
-        .createHmac('sha256', razorpaySecret)
-        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-        .digest('hex');
+    if (razorpayOrderId && donation.razorpayOrderId !== razorpayOrderId) {
+      return res.status(400).json({ success: false, message: 'Payment does not belong to this donation.' });
+    }
 
-      if (generatedSignature !== razorpaySignature) {
-        return res.status(400).json({ success: false, message: 'Invalid payment signature' });
-      }
+    if (donation.status === 'completed') {
+      const confirmedTemple = await Temple.findById(donation.templeId).lean();
+      return res.status(200).json({
+        success: true,
+        message: 'Donation already confirmed.',
+        data: {
+          donationId: donation._id,
+          receiptNumber: donation.receiptNumber,
+          amount: donation.amount,
+          donorName: donation.donorName,
+          donorPhone: donation.donorPhone,
+          gotra: donation.gotra,
+          panNumber: donation.panNumber,
+          donationCategory: donation.donationCategory,
+          paymentMethod: 'Razorpay / Online',
+          transactionId: donation.transactionId,
+          date: donation.createdAt,
+          templeName: confirmedTemple?.name,
+          templeAddress: confirmedTemple?.address,
+          templeLogo: confirmedTemple?.profileImage,
+          taxId: confirmedTemple?.taxId,
+        },
+      });
+    }
+
+    // Confirm with Razorpay that this order was actually paid for the donation amount
+    let confirmed;
+    try {
+      confirmed = await confirmOrderPayment({
+        orderId: donation.razorpayOrderId,
+        expectedAmount: donation.amount,
+        paymentId: razorpayPaymentId,
+        signature: razorpaySignature,
+      });
+    } catch (err) {
+      return sendPaymentError(res, err);
     }
 
     const receiptNumber = generateReceiptNumber();
-    const finalPaymentId = razorpayPaymentId || `pay_${Date.now()}`;
+    const finalPaymentId = confirmed.paymentId;
 
     donation.status = 'completed';
     donation.receiptIssued = true;
     donation.receiptNumber = receiptNumber;
     donation.razorpayPaymentId = finalPaymentId;
     donation.transactionId = finalPaymentId;
-    donation.razorpaySignature = razorpaySignature || 'verified_checkout';
+    donation.razorpaySignature = razorpaySignature || '';
     await donation.save();
 
     // Official Receipt
@@ -525,7 +552,7 @@ exports.verifyRazorpayDonation = async (req, res) => {
       amount: donation.amount,
       method: 'UPI',
       status: 'captured',
-      razorpayOrderId,
+      razorpayOrderId: donation.razorpayOrderId,
       razorpayPaymentId: finalPaymentId,
       referenceModel: 'Donation',
       referenceId: donation._id,

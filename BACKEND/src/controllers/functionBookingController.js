@@ -7,6 +7,7 @@ const Income = require('../models/Income');
 const Temple = require('../models/Temple');
 const { emitLiveUpdate } = require('../utils/socketEmitter');
 const { resolveTargetTempleId } = require('../services/financeService');
+const { isStaffRequest, confirmOrderPayment, sendPaymentError } = require('../utils/razorpayGateway');
 
 // Helper to resolve templeId
 const getTempleId = async (req) => {
@@ -280,6 +281,9 @@ exports.createBooking = async (req, res) => {
       specialRequests,
       bookingChannel, // 'Mobile App', 'Counter POS', 'Accountant Desk'
       transactionId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
     } = req.body;
 
     if (!venueId || !devoteeName || !devoteePhone || !eventType || !startDate) {
@@ -332,8 +336,31 @@ exports.createBooking = async (req, res) => {
 
     const isOnline = ['Razorpay', 'Online', 'UPI'].includes(paymentMode);
     const userRole = (req.user?.role?.name || req.user?.role || '').toLowerCase();
-    const isStaffCounter = ['admin', 'superadmin', 'staff', 'counter', 'counter staff', 'clerk', 'manager'].includes(userRole);
+    const isStaffCounter = isStaffRequest(req) || ['admin', 'superadmin', 'staff', 'counter', 'counter staff', 'clerk', 'manager'].includes(userRole);
     const isCashPending = paymentMode === 'Cash' && !isStaffCounter;
+
+    // A devotee paying anything other than cash-at-counter must pay the advance through
+    // a real Razorpay order; staff recording counter collections are trusted.
+    let verifiedPayment = null;
+    if (!isStaffCounter && paymentMode !== 'Cash') {
+      if (advancePaid < requiredAdvance || advancePaid > totalRent) {
+        return res.status(400).json({
+          success: false,
+          message: `Advance must be between ₹${requiredAdvance} and ₹${totalRent}.`,
+        });
+      }
+      try {
+        verifiedPayment = await confirmOrderPayment({
+          orderId: razorpayOrderId,
+          expectedAmount: advancePaid,
+          paymentId: razorpayPaymentId,
+          signature: razorpaySignature,
+        });
+      } catch (err) {
+        return sendPaymentError(res, err);
+      }
+    }
+    const advanceTxnId = verifiedPayment ? verifiedPayment.paymentId : transactionId;
 
     const actualAdvancePaid = isCashPending ? 0 : advancePaid;
     const actualBalanceDue = isCashPending ? totalRent : balanceDue;
@@ -396,7 +423,7 @@ exports.createBooking = async (req, res) => {
       advancePayment: {
         amount: actualAdvancePaid,
         mode: paymentMode || 'Razorpay',
-        transactionId: isCashPending ? `PENDING-CASH-${Date.now()}` : (transactionId || `TXN-ADV-${Date.now()}`),
+        transactionId: isCashPending ? `PENDING-CASH-${Date.now()}` : (advanceTxnId || `TXN-ADV-${Date.now()}`),
         paidAt: isCashPending ? undefined : new Date(),
         collectedByName: collectorName,
         collectedById: isStaffCounter ? req.user?._id : undefined,
@@ -418,7 +445,8 @@ exports.createBooking = async (req, res) => {
         status: 'captured',
         referenceModel: 'FunctionBooking',
         referenceId: booking._id,
-        razorpayPaymentId: transactionId || undefined,
+        razorpayPaymentId: advanceTxnId || undefined,
+        razorpayOrderId: verifiedPayment ? verifiedPayment.orderId : undefined,
       });
 
       // Record in Income Ledgers so advance revenue reflects in reports

@@ -154,6 +154,9 @@ export const DarshanBookingScreen: React.FC<Props> = ({ navigation }) => {
       slot: selectedSlot || slots[0]?.time || '08:00 AM',
       quantity: persons,
       totalPrice: persons * pricePerPerson,
+      type: 'Ticket',
+      categoryId: selectedType._id || selectedType.id,
+      sectionName: selectedType.sectionName,
     });
   };
 

@@ -19,6 +19,7 @@ import { StandardHeader } from '../../components/StandardHeader';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { apiFetch } from '../../config/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { payWithRazorpay, PaymentCancelledError } from '../../services/razorpayCheckout';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BookingSummary'>;
 
@@ -40,6 +41,9 @@ export const BookingSummaryScreen: React.FC<Props> = ({ navigation, route }) => 
     type,
     poojaId,
     startDate,
+    categoryId,
+    sectionName,
+    lineItems,
     maxAllowedPersons = 4,
     requiresDevoteeGotra = true,
     requiresDevoteeNakshatra = true,
@@ -100,15 +104,16 @@ export const BookingSummaryScreen: React.FC<Props> = ({ navigation, route }) => 
 
     try {
       if (type === 'Pooja' && poojaId) {
-        // Online payment capture guard
-        let capturedPaymentId: string | undefined = undefined;
-        let capturedOrderId: string | undefined = undefined;
-
-        if (paymentMethod === 'Razorpay') {
-          // Razorpay capture verification
-          capturedPaymentId = `pay_rzp_${Date.now()}`;
-          capturedOrderId = `order_rzp_${Date.now()}`;
-        }
+        // Pay online through Razorpay first; the server confirms the payment before booking.
+        const checkout =
+          paymentMethod === 'Razorpay'
+            ? await payWithRazorpay({
+                amount: totalPrice,
+                purpose: 'pooja',
+                accessToken,
+                prefill: { name: devoteeName.trim(), phone: devoteePhone.trim(), email: user?.email },
+              })
+            : null;
 
         // Clean up family members
         const validFamily = familyMembers.filter((m) => m && m.name && m.name.trim().length > 0);
@@ -130,8 +135,9 @@ export const BookingSummaryScreen: React.FC<Props> = ({ navigation, route }) => 
           maxAllowedPersons,
           startDate: startDate || new Date().toISOString(),
           paymentMode: paymentMethod,
-          razorpayPaymentId: capturedPaymentId || (paymentMethod === 'Razorpay' ? `pay_${Date.now()}` : undefined),
-          razorpayOrderId: capturedOrderId || (paymentMethod === 'Razorpay' ? `order_${Date.now()}` : undefined),
+          razorpayOrderId: checkout?.razorpayOrderId,
+          razorpayPaymentId: checkout?.razorpayPaymentId,
+          razorpaySignature: checkout?.razorpaySignature,
         };
 
         const result = await apiFetch('/pooja-bookings/book', {
@@ -160,27 +166,44 @@ export const BookingSummaryScreen: React.FC<Props> = ({ navigation, route }) => 
       } else {
         // Standard General Ticket Booking
         const isCash = paymentMethod === 'Cash';
+        const lines: { categoryId?: string; quantity: number; price: number }[] =
+          Array.isArray(lineItems) && lineItems.length > 0
+            ? lineItems
+            : [{ categoryId, quantity, price: totalPrice / quantity }];
+        const items = lines.map((line) => ({
+          type: 'Ticket',
+          name: title,
+          price: line.price,
+          quantity: line.quantity,
+          persons: line.quantity,
+          date: date,
+          slotTime: slot,
+          description: title,
+          categoryId: line.categoryId,
+          sectionName,
+        }));
+
+        // Pay online through Razorpay first; the server prices the tickets and confirms the payment.
+        const checkout = isCash
+          ? null
+          : await payWithRazorpay({
+              amount: totalPrice,
+              purpose: 'ticket',
+              accessToken,
+              prefill: { name: devoteeName.trim(), phone: devoteePhone.trim(), email: user?.email },
+            });
+
         const result = await apiFetch(
           '/transactions',
           {
             method: 'POST',
             body: JSON.stringify({
-              paymentMethod: isCash ? 'Cash' : 'UPI',
+              paymentMethod: isCash ? 'Cash' : 'Razorpay',
               totalAmount: totalPrice,
-              items: [
-                {
-                  type: 'Ticket',
-                  name: title,
-                  price: totalPrice / quantity,
-                  quantity: quantity,
-                  persons: quantity,
-                  date: date,
-                  slotTime: slot,
-                  description: title,
-                  categoryId: (route.params as any)?.categoryId,
-                  sectionName: (route.params as any)?.sectionName,
-                },
-              ],
+              items,
+              razorpayOrderId: checkout?.razorpayOrderId,
+              razorpayPaymentId: checkout?.razorpayPaymentId,
+              razorpaySignature: checkout?.razorpaySignature,
             }),
           },
           accessToken
@@ -206,6 +229,7 @@ export const BookingSummaryScreen: React.FC<Props> = ({ navigation, route }) => 
       }
     } catch (err: any) {
       setIsProcessing(false);
+      if (err instanceof PaymentCancelledError) return;
       Alert.alert('Network Error', err?.message || 'Network error during checkout.');
       setFailureReason(err?.message || 'Network communication error during payment capture.');
       setPaymentFailedModalVisible(true);

@@ -49,7 +49,12 @@ export const LadduOrderScreen: React.FC<Props> = ({ navigation }) => {
       date: new Date().toISOString().split('T')[0], // Today's date
       slot: 'N/A',
       quantity: totalQuantity,
-      totalPrice: totalAmount
+      totalPrice: totalAmount,
+      type: 'Ticket',
+      sectionName: 'Laddu Types',
+      lineItems: ladduTypes
+        .filter((t) => (quantities[t.id || t._id] || 0) > 0)
+        .map((t) => ({ categoryId: t._id || t.id, quantity: quantities[t.id || t._id], price: Number(t.price) || 0 })),
     });
   };
 

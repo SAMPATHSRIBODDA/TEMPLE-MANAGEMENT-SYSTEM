@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const controller = require('../controllers/functionBookingController');
-const { protect, optionalProtect } = require('../middlewares/authMiddleware');
+const { protect, optionalProtect, authorize } = require('../middlewares/authMiddleware');
 
 // Venues
 router.get('/venues', optionalProtect, controller.getVenues);
@@ -16,7 +16,7 @@ router.get('/check-availability', optionalProtect, controller.checkAvailability)
 // Bookings
 router.get('/', optionalProtect, controller.getBookings);
 router.post('/', optionalProtect, controller.createBooking);
-router.post('/:id/settle-balance', optionalProtect, controller.recordBalancePayment);
+router.post('/:id/settle-balance', protect, authorize('Super Admin', 'Temple Admin', 'Counter Staff', 'Accountant'), controller.recordBalancePayment);
 router.post('/:id/cancel', protect, controller.cancelBooking);
 
 module.exports = router;

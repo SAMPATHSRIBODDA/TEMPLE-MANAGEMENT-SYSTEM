@@ -21,7 +21,7 @@ router
 router
   .route('/')
   .get(protect, donationController.getDonations)
-  .post(optionalProtect, donationController.createDonation);
+  .post(protect, authorize('Super Admin', 'Temple Admin', 'Counter Staff', 'Accountant'), donationController.createDonation);
 
 // Single receipt lookup
 router.get('/:id', optionalProtect, donationController.getDonationById);

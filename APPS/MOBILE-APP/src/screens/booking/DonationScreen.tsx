@@ -21,6 +21,7 @@ import { RootStackParamList } from '../../navigation/RootNavigator';
 import { API_BASE_URL } from '../../config/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { notificationService } from '../../services/notificationService';
+import { payWithRazorpay, PaymentCancelledError } from '../../services/razorpayCheckout';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Donations'>;
 
@@ -204,9 +205,13 @@ export const DonationScreen: React.FC<Props> = ({ navigation }) => {
         throw new Error(orderData?.message || 'Could not initiate online payment order');
       }
 
-      // 2. Simulated / Live Razorpay Checkout
-      const simulatedPaymentId = `pay_rzp_${Date.now()}`;
-      const simulatedSignature = `sig_rzp_${Date.now()}`;
+      // 2. Razorpay checkout in the secure browser
+      const checkout = await payWithRazorpay({
+        orderId: orderData.orderId,
+        purpose: 'donation',
+        accessToken,
+        prefill: { name: donorName.trim(), phone: donorPhone.trim(), email: donorEmail.trim() },
+      });
 
       // 3. Verify Payment & Generate Official Receipt ONLY after verified payment
       const verifyRes = await fetch(`${API_BASE_URL}/donations/verify-payment`, {
@@ -217,9 +222,9 @@ export const DonationScreen: React.FC<Props> = ({ navigation }) => {
         },
         body: JSON.stringify({
           donationId: orderData.donationId,
-          razorpayOrderId: orderData.orderId,
-          razorpayPaymentId: simulatedPaymentId,
-          razorpaySignature: simulatedSignature,
+          razorpayOrderId: checkout.razorpayOrderId,
+          razorpayPaymentId: checkout.razorpayPaymentId,
+          razorpaySignature: checkout.razorpaySignature,
         }),
       });
 
@@ -244,6 +249,7 @@ export const DonationScreen: React.FC<Props> = ({ navigation }) => {
       // Refresh history in background
       fetchHistory();
     } catch (err: any) {
+      if (err instanceof PaymentCancelledError) return;
       Alert.alert('Payment Error', err.message || 'Payment could not be processed. Please try again.');
     } finally {
       setIsProcessing(false);

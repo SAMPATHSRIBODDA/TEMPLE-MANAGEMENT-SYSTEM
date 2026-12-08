@@ -7,6 +7,52 @@ const Donation = require('../models/Donation');
 const PoojaBooking = require('../models/PoojaBooking');
 const FunctionBooking = require('../models/FunctionBooking');
 const User = require('../models/User');
+const TicketCategory = require('../models/TicketCategory');
+const { PaymentError, isStaffRequest, confirmOrderPayment, sendPaymentError } = require('../utils/razorpayGateway');
+
+const COUNTER_ROLES = ['counter staff', 'counter', 'staff', 'admin', 'accountant'];
+
+/**
+ * For a devotee paying online, price every item from its ticket category on the server
+ * (never from the app) and confirm the Razorpay order was paid for that total.
+ * Returns { items, totalAmount, verifiedPayment } to use instead of the request values.
+ */
+const verifyDevoteeOnlineCheckout = async (req) => {
+  const { items, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new PaymentError('No items to book.');
+  }
+
+  const pricedItems = [];
+  let totalAmount = 0;
+  for (const item of items) {
+    const category = item?.categoryId && mongoose.isValidObjectId(item.categoryId)
+      ? await TicketCategory.findById(item.categoryId).lean()
+      : null;
+    if (item?.type !== 'Ticket' || !category || category.isActive === false) {
+      throw new PaymentError('Online payment is only available for listed ticket types.');
+    }
+    const quantity = Math.min(Math.max(parseInt(item.quantity, 10) || 1, 1), 50);
+    pricedItems.push({
+      ...item,
+      name: category.name,
+      description: category.name,
+      sectionName: category.sectionName,
+      price: category.price,
+      quantity,
+    });
+    totalAmount += category.price * quantity;
+  }
+
+  const verifiedPayment = await confirmOrderPayment({
+    orderId: razorpayOrderId,
+    expectedAmount: totalAmount,
+    paymentId: razorpayPaymentId,
+    signature: razorpaySignature,
+  });
+
+  return { items: pricedItems, totalAmount, verifiedPayment };
+};
 
 // Helper to broadcast real-time update to all connected clients
 const broadcastUpdate = (req) => {
@@ -16,10 +62,24 @@ const broadcastUpdate = (req) => {
 
 // POST /api/v1/transactions  — Counter staff creates a sale
 exports.createTransaction = async (req, res) => {
+  let { items, paymentMethod, totalAmount } = req.body;
+  const userRoleName = (req.user?.role?.name || req.user?.role || '').toLowerCase();
+  const isStaff = isStaffRequest(req) || COUNTER_ROLES.includes(userRoleName);
+
+  // Devotees may only self-issue tickets online against a verified Razorpay payment.
+  let verifiedPayment = null;
+  if (!isStaff && paymentMethod !== 'Cash') {
+    try {
+      ({ items, totalAmount, verifiedPayment } = await verifyDevoteeOnlineCheckout(req));
+      paymentMethod = 'Razorpay';
+    } catch (err) {
+      return sendPaymentError(res, err);
+    }
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const { items, paymentMethod, totalAmount } = req.body;
     const templeId = req.user.templeId;
 
     const receipt = new Receipt({
@@ -34,8 +94,7 @@ exports.createTransaction = async (req, res) => {
     for (const item of items) {
       if (item.type === 'Ticket') {
         const qty = item.quantity || 1;
-        const userRole = (req.user?.role?.name || req.user?.role || '').toLowerCase();
-        const isCounter = ['counter staff', 'counter', 'staff', 'admin', 'accountant'].includes(userRole);
+        const isCounter = isStaff;
         const isPendingCash = paymentMethod === 'Cash' && !isCounter;
 
         const ticket = new Ticket({
@@ -107,16 +166,17 @@ exports.createTransaction = async (req, res) => {
       await activeShift.save({ session });
     }
 
-    const userRole = (req.user?.role?.name || req.user?.role || '').toLowerCase();
-    const isCounter = ['counter staff', 'counter', 'staff', 'admin', 'accountant'].includes(userRole);
-    const isPendingCash = paymentMethod === 'Cash' && !isCounter;
+    const isPendingCash = paymentMethod === 'Cash' && !isStaff;
 
     const payment = new Payment({
       templeId,
       receiptId: receipt._id,
+      userId: req.user?._id,
       amount: totalAmount,
       method: paymentMethod,
-      status: isPendingCash ? 'created' : 'captured'
+      status: isPendingCash ? 'created' : 'captured',
+      razorpayOrderId: verifiedPayment?.orderId,
+      razorpayPaymentId: verifiedPayment?.paymentId,
     });
     await payment.save({ session });
 

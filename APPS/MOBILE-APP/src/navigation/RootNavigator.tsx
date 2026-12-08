@@ -53,6 +53,8 @@ export type RootStackParamList = {
     endDate?: string;
     categoryId?: string;
     sectionName?: string;
+    /** Ticket categories and quantities; the server prices online payments from these. */
+    lineItems?: { categoryId: string; quantity: number; price: number }[];
     maxAllowedPersons?: number;
     requiresDevoteeGotra?: boolean;
     requiresDevoteeNakshatra?: boolean;
