@@ -14,6 +14,10 @@ const app = express();
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({
   origin: [
+    'https://tirtha.live',
+    'https://www.tirtha.live',
+    'https://admin.tirtha.live',
+    'https://temple.tirtha.live',
     'http://localhost:5173',
     'http://localhost:5174',
     'http://localhost:5175',
